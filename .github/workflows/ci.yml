@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config \
+            libx11-dev libwayland-dev wayland-protocols libvulkan-dev \
+            mesa-vulkan-drivers xvfb
+      - name: Configure & build (Release)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=$PWD/install
+          cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install
+        run: cmake --install build
+      - name: External CMake consumer
+        run: |
+          cmake -S examples/consumer -B build-consumer -G Ninja \
+            -DCMAKE_PREFIX_PATH=$PWD/install
+          cmake --build build-consumer
+          LD_LIBRARY_PATH=$PWD/install/lib ./build-consumer/cetus_consumer
+      - name: External pkg-config consumer
+        run: |
+          gcc examples/consumer/pkgcheck.c -o build-consumer/pkgcheck \
+            $(PKG_CONFIG_PATH=$PWD/install/lib/pkgconfig pkg-config --cflags --libs cetus)
+          LD_LIBRARY_PATH=$PWD/install/lib ./build-consumer/pkgcheck
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Configure & build (Release)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          cmake --build build --config Release
+      - name: Test
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Install
+        shell: pwsh
+        run: cmake --install build --config Release
+      - name: NuGet pack
+        shell: pwsh
+        env:
+          CETUS_PREFIX: ${{ github.workspace }}/install
+        run: dotnet pack bindings/csharp/Cetus.Bindings.csproj -c Release -o nupkg

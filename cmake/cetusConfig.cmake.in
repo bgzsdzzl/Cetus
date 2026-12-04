@@ -1,0 +1,9 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/cetusTargets.cmake")
+
+set(CETUS_SHADER_DIR "${PACKAGE_PREFIX_DIR}/share/cetus/shaders")
+set_property(TARGET cetus::cetus APPEND PROPERTY INTERFACE_COMPILE_DEFINITIONS
+  "CETUS_SHADER_DIR_A=\"${CETUS_SHADER_DIR}\"")
+
+check_required_components(cetus)

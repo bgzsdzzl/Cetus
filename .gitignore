@@ -1,0 +1,13 @@
+build/
+build-*/
+install/
+install-wsl/
+nupkg/
+.verify/
+out/
+target/
+bin/
+obj/
+*.user
+.vs/
+.idea/

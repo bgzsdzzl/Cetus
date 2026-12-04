@@ -1,0 +1,11 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+shaderdir=${prefix}/share/cetus/shaders
+
+Name: Cetus
+Description: Cross-platform RHI-first UI library with Vulkan, D3D12 and Metal backends
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lcetus
+Cflags: -I${includedir}

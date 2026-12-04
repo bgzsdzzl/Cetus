@@ -1,0 +1,14 @@
+[package]
+name = "cetus"
+version = "0.1.1"
+edition = "2021"
+description = "Rust bindings for the Cetus cross-platform RHI UI library"
+license = "LGPL-3.0-or-later"
+repository = "https://github.com/bgzsdzzl/cetus"
+links = "cetus"
+
+[lib]
+name = "cetus"
+path = "src/lib.rs"
+
+[dependencies]

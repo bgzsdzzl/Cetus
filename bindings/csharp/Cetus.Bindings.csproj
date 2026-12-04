@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Cetus.Bindings</AssemblyName>
+    <RootNamespace>Cetus</RootNamespace>
+
+    <!-- NuGet package metadata: `dotnet pack` produces a consumable package. -->
+    <PackageId>Cetus.Bindings</PackageId>
+    <Version>0.1.1</Version>
+    <Authors>Cetus contributors</Authors>
+    <Description>Managed bindings for the Cetus cross-platform RHI UI library.</Description>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageTags>ui;rhi;vulkan;d3d12;metal;cross-platform</PackageTags>
+    <RepositoryUrl>https://github.com/bgzsdzzl/cetus</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="" />
+    <None Include="../../COPYING.LESSER" Pack="true" PackagePath="" />
+    <None Include="../../NOTICE" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <!-- When CETUS_PREFIX is set, pack the native runtime next to the managed assembly. -->
+  <ItemGroup Condition="'$(CETUS_PREFIX)' != '' and Exists('$(CETUS_PREFIX)/bin/libcetus.dll')">
+    <None Include="$(CETUS_PREFIX)/bin/libcetus.dll" Pack="true" PackagePath="runtimes/win-x64/native/" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CETUS_PREFIX)' != '' and Exists('$(CETUS_PREFIX)/lib/libcetus.so')">
+    <None Include="$(CETUS_PREFIX)/lib/libcetus.so" Pack="true" PackagePath="runtimes/linux-x64/native/" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CETUS_PREFIX)' != '' and Exists('$(CETUS_PREFIX)/lib/libcetus.dylib')">
+    <None Include="$(CETUS_PREFIX)/lib/libcetus.dylib" Pack="true" PackagePath="runtimes/osx-x64/native/" />
+  </ItemGroup>
+</Project>

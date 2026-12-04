@@ -1,0 +1,66 @@
+Cetus
+Copyright (c) 2026 Cetus contributors
+
+Disclaimer
+----------
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+License
+-------
+Cetus is distributed under the GNU Lesser General Public License, version 3 or
+later ("LGPL-3.0-or-later"). LGPL-3.0 is GPL-3.0 plus a set of additional
+permissions, not a standalone license text. Accordingly this distribution
+contains:
+
+  LICENSE          - the unmodified GNU GPL version 3 text (base license)
+  COPYING.LESSER   - the unmodified GNU LGPL version 3 text (additional permissions)
+
+Neither license text has been modified.
+
+Additional permission: Cetus Static Linking Exception
+------------------------------------------------------
+Version 1.0 — 29 November 2026
+
+This is an "additional permission" under section 7 ("Additional Terms") of the
+GNU General Public License version 3, whose terms are incorporated into the
+LGPL by the preamble of the LGPL text. It is stated here as an exception, which
+GPL-3.0 section 7 expressly permits. It does not modify, replace or amend
+LICENSE or COPYING.LESSER; all other terms of both license documents continue
+to apply in full.
+
+"Library" means Cetus. "Work" means a program that links with, uses, or
+combines the Library.
+
+As a special exception to the GNU Lesser General Public License version 3, the
+copyright holders of the Library give you permission to convey a Work under
+terms of your choice, whether the Work is combined with the Library by dynamic
+linking, static linking, or any other linking method, without the obligation
+under LGPL section 4(d)(0) to provide the Corresponding Application Code in a
+form suitable for recombining or relinking, provided that you comply with the
+other conditions of LGPL section 4 that apply to a Combined Work, including:
+
+  (a) giving prominent notice that the Library is used and is covered by the
+      LGPL, and accompanying the Work with copies of the GNU GPL and the LGPL
+      texts; and
+  (b) permitting modification of the Library contained in the Work and reverse
+      engineering for debugging such modification.
+
+This permission is in addition to, and does not limit, the permissions granted
+by the LGPL. If you do not comply with the conditions above, this additional
+permission does not apply and the LGPL applies without it.
+
+Third-party components
+----------------------
+  volk                 - Vulkan function loader - MIT License
+  SPIRV-Cross          - SPIR-V to MSL translation - Apache License 2.0
+  stb_truetype         - font rasterization - public domain / MIT
+  xdg-shell protocol   - generated Wayland protocol bindings - MIT License
+
+The compiled shader blobs distributed under share/cetus/shaders are generated
+from the HLSL sources in this repository and carry the same license as Cetus.
