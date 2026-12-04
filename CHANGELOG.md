@@ -2,7 +2,7 @@
 
 ## 0.1.1
 
-- License changed from MIT to LGPL-3.0-or-later: unmodified GPL-3.0 in LICENSE, unmodified LGPL-3.0 in COPYING.LESSER, Cetus Static Linking Exception in NOTICE
+- License changed from MIT to LGPL-3.0-or-later: unmodified GPL-3.0 in LICENSE, unmodified LGPL-3.0 in COPYING.LESSER, Cetus Static Linking Exception (v2, broad static-linking freedom) in NOTICE
 
 - Installable CMake package (Debug + Release), pkg-config file, relocatable shader paths
 - Self-contained Rust crate discovery (`CETUS_PREFIX` / pkg-config) and NuGet package with native runtime

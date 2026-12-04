@@ -25,7 +25,7 @@ Neither license text has been modified.
 
 Additional permission: Cetus Static Linking Exception
 ------------------------------------------------------
-Version 1.0 — 29 November 2026
+Version 2.0 — 4 December 2026
 
 This is an "additional permission" under section 7 ("Additional Terms") of the
 GNU General Public License version 3, whose terms are incorporated into the
@@ -35,25 +35,35 @@ LICENSE or COPYING.LESSER; all other terms of both license documents continue
 to apply in full.
 
 "Library" means Cetus. "Work" means a program that links with, uses, or
-combines the Library.
+combines the Library. "Static Combination" means a Work combined with the
+Library by static linking, by incorporating the Library into a single
+executable or library, or by any other method that does not use a shared
+library mechanism.
 
 As a special exception to the GNU Lesser General Public License version 3, the
-copyright holders of the Library give you permission to convey a Work under
-terms of your choice, whether the Work is combined with the Library by dynamic
-linking, static linking, or any other linking method, without the obligation
-under LGPL section 4(d)(0) to provide the Corresponding Application Code in a
-form suitable for recombining or relinking, provided that you comply with the
-other conditions of LGPL section 4 that apply to a Combined Work, including:
+copyright holders of the Library grant you the following permission:
 
-  (a) giving prominent notice that the Library is used and is covered by the
-      LGPL, and accompanying the Work with copies of the GNU GPL and the LGPL
-      texts; and
-  (b) permitting modification of the Library contained in the Work and reverse
-      engineering for debugging such modification.
+  1. All linking methods are equivalent. A Static Combination may be conveyed
+     under terms of your choice on the same basis as a Combined Work that uses
+     a suitable shared library mechanism under LGPL section 4(d)(1). In
+     particular, you are NOT required, for a Static Combination, to:
 
-This permission is in addition to, and does not limit, the permissions granted
-by the LGPL. If you do not comply with the conditions above, this additional
-permission does not apply and the LGPL applies without it.
+       (a) provide the Corresponding Application Code, or any object code or
+           source code of the Application;
+       (b) provide the Library or the Combined Work in a relinkable or
+           recombined form under LGPL section 4(d)(0); or
+       (c) provide Installation Information under LGPL section 4(e).
+
+  2. The only conditions are those that the LGPL itself imposes on every
+     Combined Work: give prominent notice that the Library is used and covered
+     by the LGPL, accompany the Work with copies of the GNU GPL and the LGPL
+     texts, and do not restrict modification of the Library portions of the
+     Work or reverse engineering for debugging such modification.
+
+  3. This permission is in addition to, and does not limit, the permissions
+     granted by the LGPL. If you do not comply with the conditions in paragraph
+     2, this additional permission does not apply and the LGPL applies without
+     it.
 
 Third-party components
 ----------------------
