@@ -52,6 +52,8 @@ ct_window_destroy(window);
   list view, table view and tree view with models and delegates.
 - **Application framework** — event loop, timers, clipboard and runtime
   meta-object reflection.
+- **Fonts** — TTF, OTF (CFF and TrueType outlines), TTC, WOFF and WOFF2 via
+  bundled FreeType, with SDF atlas generation and a stb_truetype fallback.
 - **Packaging** — CMake package, pkg-config, NuGet, CI and dual-config install.
 
 ### Get started

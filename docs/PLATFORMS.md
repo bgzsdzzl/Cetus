@@ -21,7 +21,10 @@ CMake installs the compiled shaders under `share/cetus/shaders` and generates
 
 - volk — Vulkan function loading
 - SPIRV-Cross — SPIR-V to MSL for Metal
-- stb_truetype — SDF font atlas generation
+- stb_truetype — fallback TrueType rasterizer
+- FreeType — multi-format font loading (TTF, OTF/CFF, TTC, WOFF, WOFF2), bundled
+  under `third_party/freetype`; its license texts are installed under
+  `share/licenses/cetus/freetype`
 
 All are vendored under `third_party/` and need no external runtime beyond the OS
 graphics libraries.

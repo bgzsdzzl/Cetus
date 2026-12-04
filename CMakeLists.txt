@@ -135,6 +135,19 @@ target_compile_definitions(cetus PRIVATE
   CETUS_HAS_METAL=$<BOOL:${CETUS_HAS_METAL}>
 )
 
+# ---- FreeType (bundled, for multi-format font loading) ----
+set(FT_DISABLE_ZLIB TRUE CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 TRUE CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG TRUE CACHE BOOL "" FORCE)
+set(FT_DISABLE_HARFBUZZ TRUE CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI TRUE CACHE BOOL "" FORCE)
+set(CETUS_SAVED_BUILD_SHARED "${BUILD_SHARED_LIBS}")
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory(third_party/freetype)
+set(BUILD_SHARED_LIBS "${CETUS_SAVED_BUILD_SHARED}")
+target_link_libraries(cetus PRIVATE freetype)
+target_include_directories(cetus PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/freetype/include)
+
 # ---- shaders ----
 cetus_compile_shaders(cetus)
 
@@ -186,6 +199,10 @@ if(CETUS_BUILD_TESTS)
   add_executable(cetus_test_style tests/test_style.cpp)
   target_link_libraries(cetus_test_style PRIVATE cetus::cetus)
   add_test(NAME cetus_style COMMAND cetus_test_style)
+
+  add_executable(cetus_test_font tests/test_font.cpp)
+  target_link_libraries(cetus_test_font PRIVATE cetus::cetus)
+  add_test(NAME cetus_font COMMAND cetus_test_font)
 endif()
 
 # ---- install ----
@@ -218,6 +235,8 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/Cetus.pc
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig
 )
 install(FILES LICENSE COPYING.LESSER NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cetus)
+install(DIRECTORY third_party/freetype/docs DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cetus/freetype
+        FILES_MATCHING PATTERN "LICENSE.TXT" PATTERN "FTL.TXT" PATTERN "GPLv2.TXT")
 install(FILES assets/cetus-logo.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/cetus)
 
 message(STATUS "Cetus ${PROJECT_VERSION} | Vulkan=${CETUS_HAS_VULKAN} D3D12=${CETUS_HAS_D3D12} Metal=${CETUS_HAS_METAL}")

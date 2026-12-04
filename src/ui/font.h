@@ -1,13 +1,14 @@
 #pragma once
 
-#include "cetus/cetus.h"
-#include "cetus/ui.h"
+#include "cetus/font.h"
 #include <string>
 #include <vector>
 
 struct CtFontImpl {
     std::vector<unsigned char> fileData;
-    void* info = nullptr;
+    void* info = nullptr;          // stbtt_fontinfo* (fallback rasterizer)
+    void* ftFace = nullptr;        // FT_Face (primary loader)
+    void* ftLibrary = nullptr;     // FT_Library
     float scale = 1.0f;
     float pixelHeight = 16.0f;
     CtTexture texture = nullptr;
@@ -23,7 +24,7 @@ struct CtFontImpl {
     Glyph glyphs[95];
 };
 
-/* Rects sample a reserved white texel in the atlas. */
+/* Rectangles sample UV (0,0) and use vertex color directly. */
 extern const float kFontWhiteU;
 extern const float kFontWhiteV;
 
@@ -32,5 +33,5 @@ void fontDestroy(CtFontImpl* font);
 void fontBuildText(const CtFontImpl* font, const char* text, float x, float y,
                    float r, float g, float b, float a,
                    float viewWidth, float viewHeight, bool flipV,
-                   float maxWidth, float lineHeight, CtTextAlign align, bool wrap,
+                   float maxWidth, float lineHeight, int align, bool wrap,
                    std::vector<CtVertex>& out);

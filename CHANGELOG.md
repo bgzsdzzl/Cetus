@@ -16,6 +16,7 @@
 - Style system: dark/light palettes, color roles, metrics, application/widget style override
 - Hierarchical model (parent indices, append child, expand/collapse) and TreeView widget
 - Additional controls: Label, PushButton, RadioButton, TabWidget, Splitter
+- Font loading via bundled FreeType: TTF, OTF (CFF/TrueType), TTC, WOFF, WOFF2; stb_truetype fallback; SDF atlas
 - Product-style documentation split into `docs/`; clean repository root; brand logo in `assets/`
 
 ## 0.1.0

@@ -5,6 +5,7 @@
 #include "cetus/cetus.h"
 #include "cetus/object.h"
 #include "cetus/model.h"
+#include "cetus/font.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -76,6 +77,7 @@ CT_API void        ct_ui_destroy(CtUiContext context);
 CT_API CtWidget    ct_ui_root(CtUiContext context);
 CT_API void        ct_ui_set_font(CtUiContext context, CtFont font);
 CT_API CtFont      ct_font_create(CtDevice device, const char* ttf_path, float pixel_size);
+CT_API int         ct_font_supports(const char* path);
 CT_API void        ct_font_destroy(CtFont font);
 CT_API void        ct_ui_process_events(CtUiContext context);
 CT_API void        ct_ui_layout(CtUiContext context);

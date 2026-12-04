@@ -12,6 +12,7 @@ are header-only.
 | `ui.h` | Widget creation, layout, events, controls |
 | `style.h` | Color roles, palette and metrics |
 | `meta.h` | Runtime class/property/signal reflection |
+| `font.h` | Font loading (`ct_font_load`, `ct_font_supports`) |
 | `cetus.hpp` | C++ RAII wrappers |
 
 ## RHI

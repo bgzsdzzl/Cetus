@@ -502,6 +502,14 @@ CtFont ct_font_create(CtDevice device, const char* ttfPath, float pixelSize) {
     return reinterpret_cast<CtFont>(fontCreate(device, ttfPath, pixelSize));
 }
 
+int ct_font_supports(const char* path) {
+    if (!path) return 0;
+    CtFontImpl* font = fontCreate(nullptr, path, 16.0f);
+    if (!font) return 0;
+    fontDestroy(font);
+    return 1;
+}
+
 void ct_font_destroy(CtFont font) {
     fontDestroy(reinterpret_cast<CtFontImpl*>(font));
 }
