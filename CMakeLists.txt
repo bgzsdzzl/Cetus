@@ -134,6 +134,9 @@ target_compile_definitions(cetus PRIVATE
   CETUS_HAS_D3D12=$<BOOL:${CETUS_HAS_D3D12}>
   CETUS_HAS_METAL=$<BOOL:${CETUS_HAS_METAL}>
 )
+if(WIN32)
+  target_compile_definitions(cetus PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 
 # ---- FreeType (bundled, for multi-format font loading) ----
 set(FT_DISABLE_ZLIB TRUE CACHE BOOL "" FORCE)

@@ -39,7 +39,7 @@ jobs:
           cmake -S examples/consumer -B build-consumer -G Ninja \
             -DCMAKE_PREFIX_PATH=$PWD/install
           cmake --build build-consumer
-          LD_LIBRARY_PATH=$PWD/install/lib ./build-consumer/cetus_consumer
+          LD_LIBRARY_PATH=$PWD/install/lib xvfb-run -a ./build-consumer/cetus_consumer
       - name: External pkg-config consumer
         run: |
           gcc examples/consumer/pkgcheck.c -o build-consumer/pkgcheck \
@@ -47,7 +47,7 @@ jobs:
           LD_LIBRARY_PATH=$PWD/install/lib ./build-consumer/pkgcheck
 
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
