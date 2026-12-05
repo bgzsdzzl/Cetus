@@ -50,6 +50,13 @@ typedef enum CtShaderFormat {
     CT_SHADER_DXIL = 1
 } CtShaderFormat;
 
+typedef enum CtPostProcessEffect {
+    CT_POST_PROCESS_GRAYSCALE = 0,
+    CT_POST_PROCESS_INVERT = 1,
+    CT_POST_PROCESS_SEPIA = 2,
+    CT_POST_PROCESS_TONEMAP = 3
+} CtPostProcessEffect;
+
 typedef enum CtLogLevel {
     CT_LOG_DEBUG = 0,
     CT_LOG_INFO  = 1,
@@ -147,6 +154,9 @@ CT_API CtResult ct_shader_create(CtDevice device,
 CT_API void     ct_shader_destroy(CtShader shader);
 CT_API CtResult ct_pipeline_create(CtDevice device, CtSwapchain swapchain,
                                    CtShader shader, CtPipeline* out_pipeline);
+CT_API CtResult ct_pipeline_create_for_target(CtDevice device, CtRenderTarget target,
+                                              CtShader shader, int use3D, int depth_test,
+                                              CtPipeline* out_pipeline);
 CT_API void     ct_pipeline_destroy(CtPipeline pipeline);
 
 /* ---- textures ---- */
@@ -158,27 +168,17 @@ CT_API void     ct_bind_texture(CtSwapchain swapchain, CtTexture texture);
 
 /* ---- render targets / post-processing ---- */
 CT_API CtResult ct_render_target_create(CtDevice device, CtSwapchain swapchain, uint32_t width, uint32_t height, CtRenderTarget* out_target);
+CT_API CtResult ct_render_target_create_with_depth(CtDevice device, CtSwapchain swapchain, uint32_t width, uint32_t height, int depth, CtRenderTarget* out_target);
 CT_API void     ct_render_target_destroy(CtRenderTarget target);
 CT_API void     ct_render_target_get_size(CtRenderTarget target, uint32_t* width, uint32_t* height);
+CT_API CtResult ct_render_target_read_pixels(CtRenderTarget target, void* pixels);
 CT_API CtRenderTargetTexture ct_render_target_texture(CtRenderTarget target);
 CT_API CtResult ct_render_target_begin(CtRenderTarget target, float r, float g, float b, float a);
 CT_API void     ct_render_target_bind_pipeline(CtRenderTarget target, CtPipeline pipeline);
 CT_API void     ct_render_target_bind_texture(CtRenderTarget target, CtTexture texture);
 CT_API void     ct_render_target_draw(CtRenderTarget target, uint32_t vertex_count, uint32_t instance_count);
 CT_API CtResult ct_render_target_draw_vertices(CtRenderTarget target, CtPipeline pipeline, const CtVertex* vertices, uint32_t vertex_count);
-CT_API void     ct_render_target_end(CtRenderTarget target);
-CT_API CtResult ct_end_post_process(CtSwapchain swapchain);
-
-/* ---- render targets / post-processing ---- */
-CT_API CtResult ct_render_target_create(CtDevice device, CtSwapchain swapchain, uint32_t width, uint32_t height, CtRenderTarget* out_target);
-CT_API void     ct_render_target_destroy(CtRenderTarget target);
-CT_API void     ct_render_target_get_size(CtRenderTarget target, uint32_t* width, uint32_t* height);
-CT_API CtRenderTargetTexture ct_render_target_texture(CtRenderTarget target);
-CT_API CtResult ct_render_target_begin(CtRenderTarget target, float r, float g, float b, float a);
-CT_API void     ct_render_target_bind_pipeline(CtRenderTarget target, CtPipeline pipeline);
-CT_API void     ct_render_target_bind_texture(CtRenderTarget target, CtTexture texture);
-CT_API void     ct_render_target_draw(CtRenderTarget target, uint32_t vertex_count, uint32_t instance_count);
-CT_API CtResult ct_render_target_draw_vertices(CtRenderTarget target, CtPipeline pipeline, const CtVertex* vertices, uint32_t vertex_count);
+CT_API CtResult ct_render_target_draw_vertices3d(CtRenderTarget target, CtPipeline pipeline, const void* vertices, uint32_t vertex_count);
 CT_API void     ct_render_target_end(CtRenderTarget target);
 CT_API CtResult ct_end_post_process(CtSwapchain swapchain);
 
@@ -192,6 +192,8 @@ CT_API void     ct_draw(CtSwapchain swapchain, uint32_t vertex_count, uint32_t i
 CT_API CtResult ct_draw_vertices(CtSwapchain swapchain, CtPipeline pipeline,
                                  const CtVertex* vertices, uint32_t vertex_count);
 CT_API CtResult ct_post_process(CtSwapchain swapchain, CtPipeline pipeline, CtTexture source);
+CT_API CtResult ct_post_process_builtin(CtDevice device, CtSwapchain swapchain,
+                                        CtRenderTarget source, CtPostProcessEffect effect);
 CT_API void     ct_end_render_pass(CtSwapchain swapchain);
 CT_API CtResult ct_end_frame(CtSwapchain swapchain, int vsync);
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cetus/cetus.h"
+#include "cetus/render3d.h"
 #include <cstddef>
 
 namespace cetus {
@@ -48,6 +49,7 @@ public:
     virtual CtResult drawVertices(const void* vertices, size_t dataSize, uint32_t vertexCount) = 0;
     virtual void endPass() = 0;
     virtual void getSize(uint32_t& width, uint32_t& height) const = 0;
+    virtual CtResult readPixels(void* pixels, size_t size) = 0;
     virtual ITexture* texture() = 0;
 };
 
@@ -75,10 +77,12 @@ public:
                                   const void* fsCode, size_t fsSize,
                                   CtShaderFormat format, IShader** out) = 0;
     virtual CtResult createPipeline(ISwapchain* swapchain, IShader* shader, IPipeline** out) = 0;
+    virtual CtResult createPipelineForTarget(IRenderTarget* target, IShader* shader,
+                                             bool use3D, bool depthTest, IPipeline** out) = 0;
     virtual CtResult createTexture(uint32_t width, uint32_t height,
                                    const void* pixels, ITexture** out) = 0;
     virtual CtResult createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height,
-                                        IRenderTarget** out) = 0;
+                                        bool depth, IRenderTarget** out) = 0;
     virtual CtResult createBuffer(size_t size, const void* data, IBuffer** out) = 0;
     virtual void waitIdle() = 0;
 };

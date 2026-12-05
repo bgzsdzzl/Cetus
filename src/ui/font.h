@@ -2,6 +2,7 @@
 
 #include "cetus/font.h"
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 struct CtFontImpl {
@@ -21,7 +22,9 @@ struct CtFontImpl {
         float xoff = 0.0f, yoff = 0.0f;
         float advance = 0.0f;
     };
-    Glyph glyphs[95];
+    std::unordered_map<uint32_t, Glyph> glyphs;
+    std::vector<unsigned char> atlas;
+    uint32_t nextCell = 0;
 };
 
 /* Rectangles sample UV (0,0) and use vertex color directly. */

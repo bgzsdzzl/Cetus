@@ -2,7 +2,9 @@
 #include "core/cetus_internal.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <unordered_map>
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
@@ -16,6 +18,8 @@ constexpr uint32_t kAtlasSize = 1024;
 constexpr int kFirstChar = 32;
 constexpr int kCharCount = 95;
 constexpr int kCellSize = 64;
+constexpr int kColumns = static_cast<int>(kAtlasSize) / kCellSize;
+constexpr int kMaxCells = kColumns * kColumns;
 constexpr int kPadding = 8;
 constexpr unsigned char kOnEdge = 128;
 constexpr float kPixelDistScale = 32.0f;
@@ -86,10 +90,130 @@ void putGlyph(std::vector<unsigned char>& atlas, int cellX, int cellY,
         }
     }
 }
+
+std::vector<uint32_t> decodeUtf8(const char* text) {
+    std::vector<uint32_t> out;
+    if (!text) return out;
+    const auto* bytes = reinterpret_cast<const unsigned char*>(text);
+    for (size_t i = 0; bytes[i];) {
+        const unsigned char b0 = bytes[i];
+        uint32_t cp = 0;
+        size_t count = 1;
+        if (b0 < 0x80) {
+            cp = b0;
+        } else if ((b0 & 0xE0) == 0xC0) {
+            cp = b0 & 0x1F; count = 2;
+        } else if ((b0 & 0xF0) == 0xE0) {
+            cp = b0 & 0x0F; count = 3;
+        } else if ((b0 & 0xF8) == 0xF0) {
+            cp = b0 & 0x07; count = 4;
+        } else {
+            cp = '?';
+        }
+        for (size_t j = 1; j < count; ++j) {
+            if ((bytes[i + j] & 0xC0) != 0x80) { cp = '?'; break; }
+            cp = (cp << 6) | (bytes[i + j] & 0x3F);
+        }
+        out.push_back(cp);
+        i += count;
+    }
+    return out;
+}
+
 } // namespace
 
 const float kFontWhiteU = 0.0f;
 const float kFontWhiteV = 0.0f;
+
+static CtFontImpl::Glyph* glyphFor(CtFontImpl* font, uint32_t codepoint) {
+    if (!font) return nullptr;
+    auto it = font->glyphs.find(codepoint);
+    if (it != font->glyphs.end()) return &it->second;
+    if (static_cast<int>(font->nextCell) >= kMaxCells) {
+        if (codepoint == '?') return nullptr;
+        return glyphFor(font, '?');
+    }
+
+    FT_Bitmap sdfBitmap{};
+    float width = 0.0f, height = 0.0f, xoff = 0.0f, yoff = 0.0f, advance = font->scale * 8.0f;
+    std::vector<unsigned char> sdf;
+
+    if (font->ftFace) {
+        auto* face = static_cast<FT_Face>(font->ftFace);
+        FT_UInt index = FT_Get_Char_Index(face, static_cast<FT_ULong>(codepoint));
+        if (!index && codepoint != '?') index = FT_Get_Char_Index(face, '?');
+        if (!index || FT_Load_Glyph(face, index, FT_LOAD_DEFAULT) != 0 ||
+            FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0) {
+            if (codepoint == '?') return nullptr;
+            return glyphFor(font, '?');
+        }
+        FT_Bitmap* bitmap = &face->glyph->bitmap;
+        const int w = std::min<int>(bitmap->width, kCellSize);
+        const int h = std::min<int>(static_cast<int>(bitmap->rows), kCellSize);
+        std::vector<unsigned char> coverage(static_cast<size_t>(w) * h, 0);
+        const int pitch = std::abs(bitmap->pitch);
+        for (int y = 0; y < h; ++y) {
+            std::memcpy(coverage.data() + static_cast<size_t>(y) * w,
+                        bitmap->buffer + static_cast<size_t>(y) * pitch,
+                        static_cast<size_t>(w));
+        }
+        sdf.resize(static_cast<size_t>(w) * h);
+        makeSDF(coverage.data(), w, h, sdf.data(), w, h);
+        width = static_cast<float>(w);
+        height = static_cast<float>(h);
+        xoff = static_cast<float>(face->glyph->bitmap_left);
+        yoff = -static_cast<float>(face->glyph->bitmap_top);
+        advance = static_cast<float>(face->glyph->metrics.horiAdvance) / 64.0f;
+    } else if (font->info) {
+        auto* info = static_cast<stbtt_fontinfo*>(font->info);
+        int w = 0, h = 0, ix = 0, iy = 0;
+        unsigned char* pixels = stbtt_GetCodepointSDF(info, font->scale, static_cast<int>(codepoint),
+            kPadding, kOnEdge, kPixelDistScale, &w, &h, &ix, &iy);
+        if (!pixels && codepoint != '?') {
+            pixels = stbtt_GetCodepointSDF(info, font->scale, '?',
+                kPadding, kOnEdge, kPixelDistScale, &w, &h, &ix, &iy);
+        }
+        if (!pixels) return nullptr;
+        w = std::min(w, kCellSize);
+        h = std::min(h, kCellSize);
+        sdf.assign(pixels, pixels + static_cast<size_t>(w) * h);
+        stbtt_FreeSDF(pixels, nullptr);
+        width = static_cast<float>(w);
+        height = static_cast<float>(h);
+        xoff = static_cast<float>(ix);
+        yoff = static_cast<float>(iy);
+        int adv = 0, bearing = 0;
+        stbtt_GetCodepointHMetrics(info, static_cast<int>(codepoint), &adv, &bearing);
+        advance = static_cast<float>(adv) * font->scale;
+    } else {
+        return nullptr;
+    }
+
+    const int cellX = static_cast<int>(font->nextCell % kColumns) * kCellSize;
+    const int cellY = static_cast<int>(font->nextCell / kColumns) * kCellSize;
+    ++font->nextCell;
+    putGlyph(font->atlas, cellX, cellY, sdf.data(), static_cast<int>(width), static_cast<int>(height));
+    if (font->texture) ct_texture_update(font->texture, font->atlas.data());
+
+    CtFontImpl::Glyph glyph;
+    glyph.u0 = static_cast<float>(cellX) / kAtlasSize;
+    glyph.v0 = static_cast<float>(cellY) / kAtlasSize;
+    glyph.u1 = static_cast<float>(cellX + static_cast<int>(width)) / kAtlasSize;
+    glyph.v1 = static_cast<float>(cellY + static_cast<int>(height)) / kAtlasSize;
+    glyph.width = width;
+    glyph.height = height;
+    glyph.xoff = xoff;
+    glyph.yoff = yoff;
+    glyph.advance = advance;
+    auto inserted = font->glyphs.emplace(codepoint, glyph);
+    return &inserted.first->second;
+}
+
+static float advanceOf(CtFontImpl* font, uint32_t codepoint) {
+    if (codepoint == ' ') return std::max(font->scale * 6.0f, font->pixelHeight * 0.3f);
+    CtFontImpl::Glyph* glyph = glyphFor(font, codepoint);
+    return glyph ? glyph->advance : font->scale * 8.0f;
+}
 
 CtFontImpl* fontCreate(CtDevice device, const char* path, float pixelSize) {
     if (!device || !path) return nullptr;
@@ -111,9 +235,9 @@ CtFontImpl* fontCreate(CtDevice device, const char* path, float pixelSize) {
     }
     std::fclose(file);
     font->pixelHeight = pixelSize;
-
-    std::vector<unsigned char> atlas(static_cast<size_t>(kAtlasSize) * kAtlasSize * 4, 0);
-    const int columns = static_cast<int>(kAtlasSize) / kCellSize;
+    font->atlas.assign(static_cast<size_t>(kAtlasSize) * kAtlasSize * 4, 0);
+    font->atlasWidth = kAtlasSize;
+    font->atlasHeight = kAtlasSize;
 
     FT_Library library = nullptr;
     FT_Face face = nullptr;
@@ -135,87 +259,25 @@ CtFontImpl* fontCreate(CtDevice device, const char* path, float pixelSize) {
         FT_Set_Pixel_Sizes(face, 0, static_cast<FT_UInt>(pixelSize));
         font->scale = static_cast<float>(face->size->metrics.x_ppem) /
                       static_cast<float>(face->units_per_EM);
-
-        for (int i = 0; i < kCharCount; ++i) {
-            const int codepoint = kFirstChar + i;
-            const FT_UInt glyphIndex = FT_Get_Char_Index(face, static_cast<FT_ULong>(codepoint));
-            if (!glyphIndex || FT_Load_Glyph(face, glyphIndex, FT_LOAD_DEFAULT) != 0) continue;
-            if (FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0) continue;
-
-            FT_Bitmap* bitmap = &face->glyph->bitmap;
-            const int w = std::min<int>(bitmap->width, kCellSize);
-            const int h = std::min<int>(static_cast<int>(bitmap->rows), kCellSize);
-            std::vector<unsigned char> coverage(static_cast<size_t>(w) * h, 0);
-            for (int y = 0; y < h; ++y) {
-                std::memcpy(coverage.data() + static_cast<size_t>(y) * w,
-                            bitmap->buffer + static_cast<size_t>(y) * bitmap->pitch,
-                            static_cast<size_t>(w));
-            }
-            std::vector<unsigned char> sdf(static_cast<size_t>(w) * h, 0);
-            makeSDF(coverage.data(), w, h, sdf.data(), w, h);
-
-            const int cellX = (i % columns) * kCellSize;
-            const int cellY = (i / columns) * kCellSize;
-            putGlyph(atlas, cellX, cellY, sdf.data(), w, h);
-
-            auto& glyph = font->glyphs[i];
-            glyph.u0 = static_cast<float>(cellX) / kAtlasSize;
-            glyph.v0 = static_cast<float>(cellY) / kAtlasSize;
-            glyph.u1 = static_cast<float>(cellX + w) / kAtlasSize;
-            glyph.v1 = static_cast<float>(cellY + h) / kAtlasSize;
-            glyph.width = static_cast<float>(w);
-            glyph.height = static_cast<float>(h);
-            glyph.xoff = static_cast<float>(face->glyph->bitmap_left);
-            glyph.yoff = -static_cast<float>(face->glyph->bitmap_top);
-            glyph.advance = static_cast<float>(face->glyph->metrics.horiAdvance) / 64.0f;
-        }
     } else {
         auto* info = new stbtt_fontinfo();
         if (!stbtt_InitFont(info, font->fileData.data(), stbtt_GetFontOffsetForIndex(font->fileData.data(), 0))) {
             cetus::setLastError("unsupported font format");
             delete info;
             delete font;
+            if (library) FT_Done_FreeType(library);
             return nullptr;
         }
         font->info = info;
         font->scale = stbtt_ScaleForPixelHeight(info, pixelSize);
-
-        for (int i = 0; i < kCharCount; ++i) {
-            const int codepoint = kFirstChar + i;
-            int width = 0, height = 0, xoff = 0, yoff = 0;
-            unsigned char* sdf = stbtt_GetCodepointSDF(info, font->scale, codepoint,
-                kPadding, kOnEdge, kPixelDistScale, &width, &height, &xoff, &yoff);
-            if (!sdf) continue;
-            if (width > kCellSize) width = kCellSize;
-            if (height > kCellSize) height = kCellSize;
-            const int cellX = (i % columns) * kCellSize;
-            const int cellY = (i / columns) * kCellSize;
-            putGlyph(atlas, cellX, cellY, sdf, width, height);
-            stbtt_FreeSDF(sdf, nullptr);
-
-            auto& glyph = font->glyphs[i];
-            glyph.u0 = static_cast<float>(cellX) / kAtlasSize;
-            glyph.v0 = static_cast<float>(cellY) / kAtlasSize;
-            glyph.u1 = static_cast<float>(cellX + width) / kAtlasSize;
-            glyph.v1 = static_cast<float>(cellY + height) / kAtlasSize;
-            glyph.width = static_cast<float>(width);
-            glyph.height = static_cast<float>(height);
-            glyph.xoff = static_cast<float>(xoff);
-            glyph.yoff = static_cast<float>(yoff);
-            int advance = 0, leftBearing = 0;
-            stbtt_GetCodepointHMetrics(info, codepoint, &advance, &leftBearing);
-            glyph.advance = static_cast<float>(advance) * font->scale;
-        }
     }
 
-    font->atlasWidth = kAtlasSize;
-    font->atlasHeight = kAtlasSize;
-
-    if (ct_texture_create(device, kAtlasSize, kAtlasSize, atlas.data(), &font->texture) != CT_OK) {
+    if (ct_texture_create(device, kAtlasSize, kAtlasSize, font->atlas.data(), &font->texture) != CT_OK) {
         cetus::setLastError("failed to create font atlas texture");
         fontDestroy(font);
         return nullptr;
     }
+    for (uint32_t cp = kFirstChar; cp < kFirstChar + kCharCount; ++cp) glyphFor(font, cp);
     return font;
 }
 
@@ -228,50 +290,49 @@ void fontDestroy(CtFontImpl* font) {
     delete font;
 }
 
-static float advanceOf(const CtFontImpl* font, unsigned char c) {
-    if (c < kFirstChar || c >= kFirstChar + kCharCount) return font->scale * 8.0f;
-    return font->glyphs[c - kFirstChar].advance;
-}
-
-void fontBuildText(const CtFontImpl* font, const char* text, float x, float y,
+void fontBuildText(const CtFontImpl* fontConst, const char* text, float x, float y,
                    float r, float g, float b, float a,
                    float viewWidth, float viewHeight, bool flipV,
                    float maxWidth, float lineHeight, int align, bool wrap,
                    std::vector<CtVertex>& out) {
-    if (!font || !text || viewWidth <= 0.0f || viewHeight <= 0.0f) return;
+    if (!fontConst || !text || viewWidth <= 0.0f || viewHeight <= 0.0f) return;
+    auto* font = const_cast<CtFontImpl*>(fontConst);
     if (maxWidth <= 0.0f) maxWidth = 1.0f;
     if (lineHeight <= 0.0f) lineHeight = font->pixelHeight * 1.3f;
 
+    const std::vector<uint32_t> cps = decodeUtf8(text);
     struct Line { size_t begin, end; float width; };
     std::vector<Line> lines;
-    const size_t length = std::strlen(text);
     size_t lineStart = 0;
     float lineWidth = 0.0f;
     size_t lastSpace = std::string::npos;
 
-    for (size_t i = 0; i < length; ++i) {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        const float advance = advanceOf(font, c);
+    for (size_t i = 0; i < cps.size(); ++i) {
+        const uint32_t cp = cps[i];
+        if (cp == '\n') {
+            lines.push_back({ lineStart, i, lineWidth });
+            lineStart = i + 1;
+            lineWidth = 0.0f;
+            lastSpace = std::string::npos;
+            continue;
+        }
+        const float advance = advanceOf(font, cp);
         if (wrap && lineWidth + advance > maxWidth && i > lineStart) {
             const size_t breakAt = (lastSpace != std::string::npos && lastSpace > lineStart)
                                    ? lastSpace : i;
             float width = 0.0f;
-            for (size_t j = lineStart; j < breakAt; ++j) {
-                width += advanceOf(font, static_cast<unsigned char>(text[j]));
-            }
+            for (size_t j = lineStart; j < breakAt; ++j) width += advanceOf(font, cps[j]);
             lines.push_back({ lineStart, breakAt, width });
             lineStart = (breakAt == i) ? i : breakAt + 1;
             lineWidth = 0.0f;
-            for (size_t j = lineStart; j <= i && j < length; ++j) {
-                lineWidth += advanceOf(font, static_cast<unsigned char>(text[j]));
-            }
+            for (size_t j = lineStart; j <= i && j < cps.size(); ++j) lineWidth += advanceOf(font, cps[j]);
             lastSpace = std::string::npos;
             continue;
         }
         lineWidth += advance;
-        if (c == ' ') lastSpace = i;
+        if (cp == ' ') lastSpace = i;
     }
-    lines.push_back({ lineStart, length, lineWidth });
+    lines.push_back({ lineStart, cps.size(), lineWidth });
 
     float cursorY = y;
     for (const auto& line : lines) {
@@ -282,16 +343,17 @@ void fontBuildText(const CtFontImpl* font, const char* text, float x, float y,
         float penX = startX;
         const float baseline = cursorY + lineHeight * 0.82f;
         for (size_t i = line.begin; i < line.end; ++i) {
-            const unsigned char c = static_cast<unsigned char>(text[i]);
-            if (c == ' ') {
-                penX += std::max(font->glyphs[0].advance, font->scale * 6.0f);
+            const uint32_t cp = cps[i];
+            if (cp == ' ') {
+                penX += std::max(font->scale * 6.0f, font->pixelHeight * 0.3f);
                 continue;
             }
-            if (c < kFirstChar || c >= kFirstChar + kCharCount) {
-                penX += advanceOf(font, c);
+            CtFontImpl::Glyph* found = glyphFor(font, cp);
+            if (!found) {
+                penX += font->scale * 8.0f;
                 continue;
             }
-            const auto& glyph = font->glyphs[c - kFirstChar];
+            const CtFontImpl::Glyph glyph = *found;
             if (glyph.width <= 0.0f || glyph.height <= 0.0f) {
                 penX += glyph.advance;
                 continue;
@@ -300,13 +362,11 @@ void fontBuildText(const CtFontImpl* font, const char* text, float x, float y,
             const float px1 = px0 + glyph.width;
             const float py0 = baseline + glyph.yoff;
             const float py1 = py0 + glyph.height;
-
             const float x0 = (px0 / viewWidth) * 2.0f - 1.0f;
             const float x1 = (px1 / viewWidth) * 2.0f - 1.0f;
             float y0 = 1.0f - (py0 / viewHeight) * 2.0f;
             float y1 = 1.0f - (py1 / viewHeight) * 2.0f;
             if (flipV) std::swap(y0, y1);
-
             const float v0 = flipV ? glyph.v1 : glyph.v0;
             const float v1 = flipV ? glyph.v0 : glyph.v1;
             const CtVertex vertices[6] = {

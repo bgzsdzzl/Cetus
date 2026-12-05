@@ -14,7 +14,7 @@ function(cetus_compile_shaders target)
   set(stamps "")
   set(header "#pragma once\n#define CETUS_SOURCE_DIR L\"${CETUS_SOURCE_DIR_CMAKE}\"\n#define CETUS_SOURCE_DIR_A \"${CETUS_SOURCE_DIR_CMAKE}\"\n")
 
-  foreach(name "triangle" "textured")
+  foreach(name "triangle" "textured" "mesh3d" "post_gray" "post_invert" "post_sepia" "post_tonemap")
     set(src "${CMAKE_SOURCE_DIR}/shaders/${name}.hlsl")
     foreach(entry "vs:vs_main:dxil" "fs:fs_main:dxil" "vs:vs_main:spv" "fs:fs_main:spv")
       string(REPLACE ":" ";" parts "${entry}")
@@ -61,7 +61,7 @@ function(cetus_compile_shaders target)
   # Installed header: the shader directory is injected by cetusConfig.cmake,
   # so `cmake --install --prefix <dir>` works regardless of the configure-time prefix.
   set(installHeader "#pragma once\n#ifndef CETUS_SHADER_DIR_A\n#define CETUS_SHADER_DIR_A \"share/cetus/shaders\"\n#endif\n")
-  foreach(name "triangle" "textured")
+  foreach(name "triangle" "textured" "mesh3d" "post_gray" "post_invert" "post_sepia" "post_tonemap")
     string(TOUPPER "${name}" name_upper)
     foreach(stage "vs" "fs")
       string(TOUPPER "${stage}" stage_upper)

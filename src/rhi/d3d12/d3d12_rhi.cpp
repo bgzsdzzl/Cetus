@@ -233,6 +233,100 @@ CtResult D3D12Device::createPipeline(ISwapchain* swapchain, IShader* shader, IPi
     return CT_OK;
 }
 
+CtResult D3D12Device::createPipelineForTarget(IRenderTarget* target, IShader* shader,
+                                              bool use3D, bool depthTest, IPipeline** out) {
+    if (!target || !shader || !out) return CT_ERR_INVALID_ARGUMENT;
+    *out = nullptr;
+    auto* rt = static_cast<D3D12RenderTarget*>(target);
+    auto* sh = static_cast<D3D12Shader*>(shader);
+    if (depthTest && !rt->hasDepth) {
+        setLastError("D3D12: depth test requires a depth render target");
+        return CT_ERR_INVALID_ARGUMENT;
+    }
+
+    auto* pipeline = new D3D12Pipeline(this);
+    D3D12_DESCRIPTOR_RANGE range{};
+    range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    range.NumDescriptors = 1;
+    range.BaseShaderRegister = 0;
+    range.RegisterSpace = 0;
+    range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+    D3D12_ROOT_PARAMETER rootParam{};
+    rootParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParam.DescriptorTable.NumDescriptorRanges = 1;
+    rootParam.DescriptorTable.pDescriptorRanges = &range;
+    rootParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_STATIC_SAMPLER_DESC staticSampler{};
+    staticSampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    staticSampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSampler.ShaderRegister = 0;
+    staticSampler.RegisterSpace = 0;
+    staticSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_ROOT_SIGNATURE_DESC rsDesc{};
+    rsDesc.NumParameters = 1;
+    rsDesc.pParameters = &rootParam;
+    rsDesc.NumStaticSamplers = 1;
+    rsDesc.pStaticSamplers = &staticSampler;
+    rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+    ComPtr<ID3DBlob> sig, errors;
+    CtResult r = hrCheck(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
+        sig.addressOf(), errors.addressOf()), "D3D12SerializeRootSignature (target)");
+    if (r != CT_OK) { delete pipeline; return r; }
+    r = hrCheck(device->CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(),
+        IID_ID3D12RootSignature, reinterpret_cast<void**>(pipeline->rootSignature.addressOf())),
+        "CreateRootSignature (target)");
+    if (r != CT_OK) { delete pipeline; return r; }
+
+    D3D12_INPUT_ELEMENT_DESC inputElements[3]{};
+    if (use3D) {
+        inputElements[0] = { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
+        inputElements[1] = { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12,
+                             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
+        inputElements[2] = { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 28,
+                             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
+    } else {
+        inputElements[0] = { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0,
+                             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
+        inputElements[1] = { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8,
+                             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
+        inputElements[2] = { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24,
+                             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
+    }
+
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pso{};
+    pso.pRootSignature = pipeline->rootSignature.get();
+    pso.InputLayout = { inputElements, 3 };
+    pso.VS = { sh->vertex->GetBufferPointer(), sh->vertex->GetBufferSize() };
+    pso.PS = { sh->fragment->GetBufferPointer(), sh->fragment->GetBufferSize() };
+    pso.BlendState.RenderTarget[0].BlendEnable = TRUE;
+    pso.BlendState.RenderTarget[0].SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    pso.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    pso.BlendState.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
+    pso.BlendState.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
+    pso.BlendState.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+    pso.BlendState.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    pso.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    pso.DepthStencilState.DepthEnable = depthTest ? TRUE : FALSE;
+    pso.DepthStencilState.DepthWriteMask = depthTest ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
+    pso.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
+    pso.DSVFormat = rt->hasDepth ? DXGI_FORMAT_D32_FLOAT : DXGI_FORMAT_UNKNOWN;
+    pso.SampleMask = UINT_MAX;
+    pso.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pso.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    pso.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pso.NumRenderTargets = 1;
+    pso.RTVFormats[0] = rt->format;
+    pso.SampleDesc.Count = 1;
+    r = hrCheck(device->CreateGraphicsPipelineState(&pso, IID_ID3D12PipelineState,
+        reinterpret_cast<void**>(pipeline->pipelineState.addressOf())), "CreateGraphicsPipelineState (target)");
+    if (r != CT_OK) { delete pipeline; return r; }
+    *out = pipeline;
+    return CT_OK;
+}
+
 void D3D12Device::waitIdle() {
     ++uploadFenceValue;
     if (FAILED(queue->Signal(uploadFence.get(), uploadFenceValue))) return;
@@ -242,10 +336,10 @@ void D3D12Device::waitIdle() {
     }
 }
 
-CtResult D3D12Device::createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, IRenderTarget** out) {
+CtResult D3D12Device::createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, bool depth, IRenderTarget** out) {
     if (!swapchain || !out || width == 0 || height == 0) return CT_ERR_INVALID_ARGUMENT;
     *out = nullptr;
-    auto* target = new D3D12RenderTarget(this, static_cast<D3D12Swapchain*>(swapchain), width, height);
+    auto* target = new D3D12RenderTarget(this, static_cast<D3D12Swapchain*>(swapchain), width, height, depth);
     CtResult r = target->init();
     if (r != CT_OK) { delete target; return r; }
     *out = target;
@@ -481,6 +575,34 @@ CtResult D3D12RenderTarget::init() {
         reinterpret_cast<void**>(rtvHeap.addressOf())), "CreateDescriptorHeap (render target RTV)");
     if (r != CT_OK) return r;
     dev->device->CreateRenderTargetView(resource.get(), nullptr, rtvHeap->GetCPUDescriptorHandleForHeapStart());
+
+    if (hasDepth) {
+        D3D12_RESOURCE_DESC depthDesc{};
+        depthDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        depthDesc.Width = texWidth;
+        depthDesc.Height = texHeight;
+        depthDesc.DepthOrArraySize = 1;
+        depthDesc.MipLevels = 1;
+        depthDesc.Format = DXGI_FORMAT_D32_FLOAT;
+        depthDesc.SampleDesc.Count = 1;
+        depthDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        depthDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        D3D12_CLEAR_VALUE depthClear{};
+        depthClear.Format = DXGI_FORMAT_D32_FLOAT;
+        depthClear.DepthStencil.Depth = 1.0f;
+        r = hrCheck(dev->device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+            &depthDesc, D3D12_RESOURCE_STATE_DEPTH_WRITE, &depthClear, IID_ID3D12Resource,
+            reinterpret_cast<void**>(depth.addressOf())), "CreateCommittedResource (depth target)");
+        if (r != CT_OK) return r;
+        D3D12_DESCRIPTOR_HEAP_DESC dsvDesc{};
+        dsvDesc.NumDescriptors = 1;
+        dsvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+        r = hrCheck(dev->device->CreateDescriptorHeap(&dsvDesc, IID_ID3D12DescriptorHeap,
+            reinterpret_cast<void**>(dsvHeap.addressOf())), "CreateDescriptorHeap (depth DSV)");
+        if (r != CT_OK) return r;
+        dev->device->CreateDepthStencilView(depth.get(), nullptr, dsvHeap->GetCPUDescriptorHandleForHeapStart());
+        depthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    }
     state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     return CT_OK;
 }
@@ -501,9 +623,26 @@ CtResult D3D12RenderTarget::beginPass(float r, float g, float b, float a) {
     barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     if (state != D3D12_RESOURCE_STATE_RENDER_TARGET) commandList->ResourceBarrier(1, &barrier);
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtvHeap->GetCPUDescriptorHandleForHeapStart();
-    commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    D3D12_CPU_DESCRIPTOR_HANDLE* dsv = nullptr;
+    D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle{};
+    if (hasDepth) {
+        dsvHandle = dsvHeap->GetCPUDescriptorHandleForHeapStart();
+        dsv = &dsvHandle;
+        if (depthState != D3D12_RESOURCE_STATE_DEPTH_WRITE) {
+            D3D12_RESOURCE_BARRIER depthBarrier{};
+            depthBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            depthBarrier.Transition.pResource = depth.get();
+            depthBarrier.Transition.StateBefore = depthState;
+            depthBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+            depthBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            commandList->ResourceBarrier(1, &depthBarrier);
+            depthState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        }
+    }
+    commandList->OMSetRenderTargets(1, &rtv, FALSE, dsv);
     const float clearColor[4] = { r, g, b, a };
     commandList->ClearRenderTargetView(rtv, clearColor, 0, nullptr);
+    if (hasDepth) commandList->ClearDepthStencilView(dsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
     D3D12_VIEWPORT vp{ 0.f, 0.f, static_cast<float>(texWidth), static_cast<float>(texHeight), 0.f, 1.f };
     D3D12_RECT sc{ 0, 0, static_cast<LONG>(texWidth), static_cast<LONG>(texHeight) };
     commandList->RSSetViewports(1, &vp);
@@ -581,7 +720,7 @@ CtResult D3D12RenderTarget::drawVertices(const void* data, size_t size, uint32_t
     D3D12_VERTEX_BUFFER_VIEW view{};
     view.BufferLocation = vertex->GetGPUVirtualAddress();
     view.SizeInBytes = static_cast<UINT>(size);
-    view.StrideInBytes = sizeof(CtVertex);
+    view.StrideInBytes = count ? static_cast<UINT>(size / count) : sizeof(CtVertex);
     commandList->IASetVertexBuffers(0, 1, &view);
     draw(count, 1);
     return CT_OK;
@@ -596,6 +735,22 @@ void D3D12RenderTarget::endPass() {
     barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     swapchain->commandList->ResourceBarrier(1, &barrier);
+    auto* commandList = swapchain->commandList.get();
+    CtResult r = hrCheck(commandList->Close(), "Close command list (render target)");
+    if (r != CT_OK) { dumpDxgiMessages(); return; }
+    ID3D12CommandList* lists[] = { commandList };
+    dev->queue->ExecuteCommandLists(1, lists);
+    ++swapchain->fenceValue;
+    if (FAILED(dev->queue->Signal(swapchain->fence.get(), swapchain->fenceValue))) return;
+    if (swapchain->fence->GetCompletedValue() < swapchain->fenceValue) {
+        swapchain->fence->SetEventOnCompletion(swapchain->fenceValue, swapchain->fenceEvent);
+        WaitForSingleObject(swapchain->fenceEvent, INFINITE);
+    }
+    const uint32_t index = swapchain->swapchain->GetCurrentBackBufferIndex();
+    if (SUCCEEDED(swapchain->allocators[index]->Reset()) &&
+        SUCCEEDED(commandList->Reset(swapchain->allocators[index], nullptr))) {
+        swapchain->recording = true;
+    }
     rendering = false;
     state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     currentPipeline = nullptr;
@@ -603,6 +758,82 @@ void D3D12RenderTarget::endPass() {
 
 void D3D12RenderTarget::getSize(uint32_t& width, uint32_t& height) const {
     width = texWidth; height = texHeight;
+}
+
+CtResult D3D12RenderTarget::readPixels(void* outPixels, size_t size) {
+    if (!outPixels || size < static_cast<size_t>(texWidth) * texHeight * 4) return CT_ERR_INVALID_ARGUMENT;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    UINT rows = 0;
+    UINT64 rowSize = 0, required = 0;
+    const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+    dev->device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, &rows, &rowSize, &required);
+
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_READBACK;
+    heap.CreationNodeMask = 1;
+    heap.VisibleNodeMask = 1;
+    D3D12_RESOURCE_DESC bufferDesc{};
+    bufferDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bufferDesc.Width = required;
+    bufferDesc.Height = 1;
+    bufferDesc.DepthOrArraySize = 1;
+    bufferDesc.MipLevels = 1;
+    bufferDesc.Format = DXGI_FORMAT_UNKNOWN;
+    bufferDesc.SampleDesc.Count = 1;
+    bufferDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> readback;
+    CtResult r = hrCheck(dev->device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+        &bufferDesc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_ID3D12Resource,
+        reinterpret_cast<void**>(readback.addressOf())), "CreateCommittedResource (readback)");
+    if (r != CT_OK) return r;
+
+    r = hrCheck(dev->uploadAllocator->Reset(), "Reset upload allocator (readback)");
+    if (r != CT_OK) return r;
+    r = hrCheck(dev->uploadList->Reset(dev->uploadAllocator.get(), nullptr), "Reset upload list (readback)");
+    if (r != CT_OK) return r;
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = resource.get();
+    barrier.Transition.StateBefore = state;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    if (state != D3D12_RESOURCE_STATE_COPY_SOURCE) dev->uploadList->ResourceBarrier(1, &barrier);
+    D3D12_TEXTURE_COPY_LOCATION src{};
+    src.pResource = resource.get();
+    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    src.SubresourceIndex = 0;
+    D3D12_TEXTURE_COPY_LOCATION dst{};
+    dst.pResource = readback.get();
+    dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    dst.PlacedFootprint = footprint;
+    dev->uploadList->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    if (state != D3D12_RESOURCE_STATE_COPY_SOURCE) {
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        barrier.Transition.StateAfter = state;
+        dev->uploadList->ResourceBarrier(1, &barrier);
+    }
+    r = hrCheck(dev->uploadList->Close(), "Close upload list (readback)");
+    if (r != CT_OK) return r;
+    ID3D12CommandList* lists[] = { dev->uploadList.get() };
+    dev->queue->ExecuteCommandLists(1, lists);
+    ++dev->uploadFenceValue;
+    r = hrCheck(dev->queue->Signal(dev->uploadFence.get(), dev->uploadFenceValue), "Signal readback");
+    if (r != CT_OK) return r;
+    if (dev->uploadFence->GetCompletedValue() < dev->uploadFenceValue) {
+        dev->uploadFence->SetEventOnCompletion(dev->uploadFenceValue, dev->uploadEvent);
+        WaitForSingleObject(dev->uploadEvent, INFINITE);
+    }
+    void* mapped = nullptr;
+    D3D12_RANGE readRange{ 0, static_cast<SIZE_T>(required) };
+    r = hrCheck(readback->Map(0, &readRange, &mapped), "Map readback");
+    if (r != CT_OK) return r;
+    for (UINT y = 0; y < rows; ++y) {
+        std::memcpy(static_cast<char*>(outPixels) + static_cast<size_t>(y) * texWidth * 4,
+                    static_cast<const char*>(mapped) + static_cast<size_t>(y) * footprint.Footprint.RowPitch,
+                    static_cast<size_t>(texWidth) * 4);
+    }
+    readback->Unmap(0, nullptr);
+    return CT_OK;
 }
 
 // ---------------- D3D12Swapchain ----------------

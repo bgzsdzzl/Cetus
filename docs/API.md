@@ -13,6 +13,7 @@ are header-only.
 | `style.h` | Color roles, palette and metrics |
 | `meta.h` | Runtime class/property/signal reflection |
 | `font.h` | Font loading (`ct_font_load`, `ct_font_supports`) |
+| `render3d.h` | `CtCamera`, `CtMesh`, `CtVertex3D` and software projection helper |
 | `cetus.hpp` | C++ RAII wrappers |
 
 ## Custom-drawn windows
@@ -59,6 +60,13 @@ ct_end_frame(swapchain, 1);
 ct_end_post_process(swapchain);
 ct_render_target_destroy(target);
 ```
+
+Depth-enabled render targets are available via `ct_render_target_create_with_depth`,
+and 3D pipelines via `ct_pipeline_create_for_target(device, target, shader, use3D, depthTest, ...)`.
+Use `CtCamera`, `CtMesh`, `CtVertex3D`, `ct_mesh_set_indices` and
+`ct_mesh_draw_indexed` with the compiled `shaders/mesh3d.hlsl` to draw indexed
+geometry with depth into a `CtRenderTarget`. The CPU projects vertices into
+clip/NDC including z, so no constant buffer is required.
 
 `CtRenderTarget` provides render-to-texture, `CtRenderTargetTexture`, `begin`/`end`,
 `bindPipeline`, `bindTexture`, `draw`, `drawVertices`, `getSize`, layout transitions

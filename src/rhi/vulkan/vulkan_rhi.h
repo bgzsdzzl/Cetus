@@ -16,9 +16,11 @@ public:
                           const void* fsCode, size_t fsSize,
                           CtShaderFormat format, IShader** out) override;
     CtResult createPipeline(ISwapchain* swapchain, IShader* shader, IPipeline** out) override;
+    CtResult createPipelineForTarget(IRenderTarget* target, IShader* shader,
+                                     bool use3D, bool depthTest, IPipeline** out) override;
     CtResult createTexture(uint32_t width, uint32_t height,
                            const void* pixels, ITexture** out) override;
-    CtResult createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, IRenderTarget** out) override;
+    CtResult createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, bool depth, IRenderTarget** out) override;
     CtResult createBuffer(size_t size, const void* data, IBuffer** out) override;
     void waitIdle() override { if (device) fn.vkDeviceWaitIdle(device); }
 
@@ -88,8 +90,8 @@ public:
 class VulkanSwapchain;
 class VulkanRenderTarget final : public IRenderTarget, public ITexture {
 public:
-    VulkanRenderTarget(VulkanDevice* dev, VulkanSwapchain* swapchain, uint32_t width, uint32_t height)
-        : dev(dev), swapchain(swapchain), texWidth(width), texHeight(height) {}
+    VulkanRenderTarget(VulkanDevice* dev, VulkanSwapchain* swapchain, uint32_t width, uint32_t height, bool depth)
+        : dev(dev), swapchain(swapchain), texWidth(width), texHeight(height), hasDepth(depth) {}
     ~VulkanRenderTarget() override;
     CtResult init();
 
@@ -100,6 +102,7 @@ public:
     CtResult drawVertices(const void* vertices, size_t dataSize, uint32_t vertexCount) override;
     void endPass() override;
     void getSize(uint32_t& width, uint32_t& height) const override;
+    CtResult readPixels(void* pixels, size_t size) override;
     ITexture* texture() override { return this; }
 
     CtResult update(const void* pixels, uint32_t width, uint32_t height) override { return CT_ERR_NOT_SUPPORTED; }
@@ -112,6 +115,11 @@ public:
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     VkSampler sampler = VK_NULL_HANDLE;
+    VkImage depthImage = VK_NULL_HANDLE;
+    VkDeviceMemory depthMemory = VK_NULL_HANDLE;
+    VkImageView depthView = VK_NULL_HANDLE;
+    VkFormat depthFormat = VK_FORMAT_D32_SFLOAT;
+    bool hasDepth = false;
     VkRenderPass renderPass = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     VkCommandPool cmdPool = VK_NULL_HANDLE;

@@ -37,6 +37,7 @@ set(CETUS_SOURCES
   src/core/model.cpp
   src/core/meta.cpp
   src/core/style.cpp
+  src/core/render3d.cpp
   src/api/api.cpp
   src/rhi/rhi_factory.cpp
   src/ui/ui.cpp
@@ -215,6 +216,12 @@ if(CETUS_BUILD_TESTS)
   add_executable(cetus_test_splitter tests/test_splitter.cpp)
   target_link_libraries(cetus_test_splitter PRIVATE cetus::cetus)
   add_test(NAME cetus_splitter COMMAND cetus_test_splitter)
+
+  add_executable(cetus_test_render3d tests/test_render3d.cpp)
+  target_link_libraries(cetus_test_render3d PRIVATE cetus::cetus)
+  target_include_directories(cetus_test_render3d PRIVATE ${CMAKE_BINARY_DIR}/generated)
+  add_dependencies(cetus_test_render3d cetus_shader_target)
+  add_test(NAME cetus_render3d COMMAND cetus_test_render3d)
 
   add_executable(cetus_test_render_target tests/test_render_target.cpp)
   target_link_libraries(cetus_test_render_target PRIVATE cetus::cetus)

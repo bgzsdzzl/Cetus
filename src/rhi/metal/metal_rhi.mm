@@ -103,8 +103,10 @@ public:
                           const void* fsCode, size_t fsSize,
                           CtShaderFormat format, IShader** out) override;
     CtResult createPipeline(ISwapchain* swapchain, IShader* shader, IPipeline** out) override;
+    CtResult createPipelineForTarget(IRenderTarget* target, IShader* shader,
+                                     bool use3D, bool depthTest, IPipeline** out) override;
     CtResult createTexture(uint32_t width, uint32_t height, const void* pixels, ITexture** out) override;
-    CtResult createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, IRenderTarget** out) override;
+    CtResult createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, bool depth, IRenderTarget** out) override;
     CtResult createBuffer(size_t size, const void* data, IBuffer** out) override;
     void waitIdle() override {}
 
@@ -192,7 +194,13 @@ CtResult MetalDevice::createShader(const void* vsCode, size_t vsSize,
     return CT_OK;
 }
 
-CtResult MetalDevice::createRenderTarget(ISwapchain*, uint32_t, uint32_t, IRenderTarget** out) {
+CtResult MetalDevice::createPipelineForTarget(IRenderTarget*, IShader*, bool, bool, IPipeline** out) {
+    if (out) *out = nullptr;
+    setLastError("pipelines for render targets are not implemented on Metal");
+    return CT_ERR_NOT_SUPPORTED;
+}
+
+CtResult MetalDevice::createRenderTarget(ISwapchain*, uint32_t, uint32_t, bool, IRenderTarget** out) {
     if (out) *out = nullptr;
     setLastError("render targets are not implemented on Metal");
     return CT_ERR_NOT_SUPPORTED;

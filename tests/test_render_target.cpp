@@ -65,6 +65,10 @@ int main() {
     assert(drawn == CT_OK);
     if (drawn != CT_OK) return 1;
     ct_render_target_end(target);
+    unsigned char pixels[32 * 32 * 4] = {};
+    const CtResult read = ct_render_target_read_pixels(target, pixels);
+    assert(read == CT_OK);
+    if (read != CT_OK) return 1;
 
     if (ct_begin_render_pass(swapchain, 0.f, 0.f, 0.f, 1.f) != CT_OK) return 1;
     const CtResult posted = ct_post_process(swapchain, postPipeline, ct_render_target_texture(target));

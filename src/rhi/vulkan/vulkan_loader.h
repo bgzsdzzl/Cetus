@@ -104,6 +104,7 @@ namespace cetus::vk {
     X(vkUpdateDescriptorSets) \
     X(vkCmdBindDescriptorSets) \
     X(vkCmdCopyBufferToImage) \
+    X(vkCmdCopyImageToBuffer) \
     X(vkCmdPipelineBarrier) \
     X(vkDeviceWaitIdle)
 

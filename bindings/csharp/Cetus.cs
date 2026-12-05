@@ -5,6 +5,7 @@ namespace Cetus;
 
 public enum Backend : uint { Auto = 0, Vulkan = 1, D3D12 = 2, Metal = 3 }
 public enum ShaderFormat : uint { Spv = 0, Dxil = 1 }
+public enum PostProcessEffect : uint { Grayscale = 0, Invert = 1, Sepia = 2, Tonemap = 3 }
 
 [System.Flags]
 public enum WindowFlags : uint { Default = 0, Frameless = 1, Fullscreen = 2 }
@@ -27,6 +28,12 @@ public struct WindowDesc
 public struct Vertex
 {
     public float X, Y, R, G, B, A, U, V;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct Vertex3D
+{
+    public float X, Y, Z, R, G, B, A, U, V;
 }
 
 public sealed class CetusException : Exception
@@ -173,15 +180,32 @@ public static class Native
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_draw(IntPtr swapchain, uint vertices, uint instances);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_draw_vertices(IntPtr swapchain, IntPtr pipeline, IntPtr vertices, uint count);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_post_process(IntPtr swapchain, IntPtr pipeline, IntPtr source);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_post_process_builtin(IntPtr device, IntPtr swapchain, IntPtr source, PostProcessEffect effect);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_pipeline_create_for_target(IntPtr device, IntPtr target, IntPtr shader, int use3D, int depthTest, out IntPtr pipeline);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_create(IntPtr device, IntPtr swapchain, uint width, uint height, out IntPtr target);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_create_with_depth(IntPtr device, IntPtr swapchain, uint width, uint height, int depth, out IntPtr target);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_destroy(IntPtr target);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_get_size(IntPtr target, out uint width, out uint height);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_read_pixels(IntPtr target, IntPtr pixels);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_render_target_texture(IntPtr target);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_begin(IntPtr target, float r, float g, float b, float a);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_bind_pipeline(IntPtr target, IntPtr pipeline);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_bind_texture(IntPtr target, IntPtr texture);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_draw(IntPtr target, uint vertices, uint instances);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_draw_vertices(IntPtr target, IntPtr pipeline, IntPtr vertices, uint count);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_draw_vertices3d(IntPtr target, IntPtr pipeline, IntPtr vertices, uint count);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_camera_create();
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_camera_destroy(IntPtr camera);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_camera_set_perspective(IntPtr camera, float fovY, float aspect, float nearZ, float farZ);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_camera_look_at(IntPtr camera, float eyeX, float eyeY, float eyeZ, float targetX, float targetY, float targetZ, float upX, float upY, float upZ);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_mesh_create();
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_mesh_destroy(IntPtr mesh);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_mesh_set_vertices(IntPtr mesh, IntPtr vertices, uint count);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_mesh_set_indices(IntPtr mesh, IntPtr indices, uint count);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_mesh_vertex_count(IntPtr mesh);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_mesh_index_count(IntPtr mesh);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_mesh_draw(IntPtr mesh, IntPtr swapchain, IntPtr pipeline, IntPtr camera);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_mesh_draw_indexed(IntPtr mesh, IntPtr target, IntPtr pipeline, IntPtr camera);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_end(IntPtr target);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_end_post_process(IntPtr swapchain);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_end_render_pass(IntPtr swapchain);

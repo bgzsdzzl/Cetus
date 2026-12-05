@@ -43,6 +43,16 @@ pub struct CtPipelineImpl { _p: [u8; 0] }
 pub struct CtTextureImpl { _p: [u8; 0] }
 #[repr(C)]
 pub struct CtRenderTargetImpl { _p: [u8; 0] }
+#[repr(C)]
+pub struct CtCameraImpl { _p: [u8; 0] }
+#[repr(C)]
+pub struct CtMeshImpl { _p: [u8; 0] }
+#[repr(C)]
+pub struct Vertex3D {
+    pub x: f32, pub y: f32, pub z: f32,
+    pub r: f32, pub g: f32, pub b: f32, pub a: f32,
+    pub u: f32, pub v: f32,
+}
 
 pub type CtInstance = *mut CtInstanceImpl;
 pub type CtDevice = *mut CtDeviceImpl;
@@ -53,6 +63,8 @@ pub type CtPipeline = *mut CtPipelineImpl;
 pub type CtTexture = *mut CtTextureImpl;
 pub type CtRenderTarget = *mut CtRenderTargetImpl;
 pub type CtRenderTargetTexture = CtTexture;
+pub type CtCamera = *mut CtCameraImpl;
+pub type CtMesh = *mut CtMeshImpl;
 #[repr(C)]
 pub struct CtApplicationImpl { _p: [u8; 0] }
 pub type CtApplication = *mut CtApplicationImpl;
@@ -286,15 +298,36 @@ extern "C" {
     pub fn ct_draw_vertices(swapchain: CtSwapchain, pipeline: CtPipeline,
                             vertices: *const Vertex, count: u32) -> CtResult;
     pub fn ct_post_process(swapchain: CtSwapchain, pipeline: CtPipeline, source: CtTexture) -> CtResult;
+    pub fn ct_post_process_builtin(device: CtDevice, swapchain: CtSwapchain, source: CtRenderTarget, effect: u32) -> CtResult;
+    pub fn ct_pipeline_create_for_target(device: CtDevice, target: CtRenderTarget, shader: CtShader,
+                                         use3d: c_int, depth_test: c_int, out: *mut CtPipeline) -> CtResult;
     pub fn ct_render_target_create(device: CtDevice, swapchain: CtSwapchain, width: u32, height: u32, out: *mut CtRenderTarget) -> CtResult;
+    pub fn ct_render_target_create_with_depth(device: CtDevice, swapchain: CtSwapchain, width: u32, height: u32,
+                                              depth: c_int, out: *mut CtRenderTarget) -> CtResult;
     pub fn ct_render_target_destroy(target: CtRenderTarget);
     pub fn ct_render_target_get_size(target: CtRenderTarget, width: *mut u32, height: *mut u32);
+    pub fn ct_render_target_read_pixels(target: CtRenderTarget, pixels: *mut c_void) -> CtResult;
     pub fn ct_render_target_texture(target: CtRenderTarget) -> CtRenderTargetTexture;
     pub fn ct_render_target_begin(target: CtRenderTarget, r: c_float, g: c_float, b: c_float, a: c_float) -> CtResult;
     pub fn ct_render_target_bind_pipeline(target: CtRenderTarget, pipeline: CtPipeline);
     pub fn ct_render_target_bind_texture(target: CtRenderTarget, texture: CtTexture);
     pub fn ct_render_target_draw(target: CtRenderTarget, vertices: u32, instances: u32);
     pub fn ct_render_target_draw_vertices(target: CtRenderTarget, pipeline: CtPipeline, vertices: *const Vertex, count: u32) -> CtResult;
+    pub fn ct_render_target_draw_vertices3d(target: CtRenderTarget, pipeline: CtPipeline, vertices: *const Vertex3D, count: u32) -> CtResult;
+    pub fn ct_camera_create() -> CtCamera;
+    pub fn ct_camera_destroy(camera: CtCamera);
+    pub fn ct_camera_set_perspective(camera: CtCamera, fov_y: c_float, aspect: c_float, near_z: c_float, far_z: c_float);
+    pub fn ct_camera_look_at(camera: CtCamera, eye_x: c_float, eye_y: c_float, eye_z: c_float,
+                             target_x: c_float, target_y: c_float, target_z: c_float,
+                             up_x: c_float, up_y: c_float, up_z: c_float);
+    pub fn ct_mesh_create() -> CtMesh;
+    pub fn ct_mesh_destroy(mesh: CtMesh);
+    pub fn ct_mesh_set_vertices(mesh: CtMesh, vertices: *const Vertex3D, count: u32) -> CtResult;
+    pub fn ct_mesh_set_indices(mesh: CtMesh, indices: *const u32, count: u32) -> CtResult;
+    pub fn ct_mesh_vertex_count(mesh: CtMesh) -> u32;
+    pub fn ct_mesh_index_count(mesh: CtMesh) -> u32;
+    pub fn ct_mesh_draw(mesh: CtMesh, swapchain: CtSwapchain, pipeline: CtPipeline, camera: CtCamera) -> CtResult;
+    pub fn ct_mesh_draw_indexed(mesh: CtMesh, target: CtRenderTarget, pipeline: CtPipeline, camera: CtCamera) -> CtResult;
     pub fn ct_render_target_end(target: CtRenderTarget);
     pub fn ct_end_post_process(swapchain: CtSwapchain) -> CtResult;
     pub fn ct_end_render_pass(swapchain: CtSwapchain);

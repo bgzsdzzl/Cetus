@@ -2,9 +2,13 @@
 #include "core/cetus_internal.h"
 #include "platform/window.h"
 #include "rhi/rhi.h"
+#include <cetus/shader_paths.h>
 
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 struct CtInstanceImpl {
     cetus::IDevice* device = nullptr;
@@ -286,6 +290,21 @@ CtResult ct_pipeline_create(CtDevice device, CtSwapchain swapchain,
     return CT_OK;
 }
 
+CtResult ct_pipeline_create_for_target(CtDevice device, CtRenderTarget target,
+                                       CtShader shader, int use3D, int depth_test,
+                                       CtPipeline* out_pipeline) {
+    if (invalid(!device || !device->device || !target || !target->target ||
+                !shader || !shader->shader || !out_pipeline)) return CT_ERR_INVALID_ARGUMENT;
+    *out_pipeline = nullptr;
+    auto* impl = new CtPipelineImpl();
+    impl->device = device->device;
+    CtResult r = impl->device->createPipelineForTarget(target->target, shader->shader,
+                                                       use3D != 0, depth_test != 0, &impl->pipeline);
+    if (r != CT_OK) { delete impl; return r; }
+    *out_pipeline = impl;
+    return CT_OK;
+}
+
 void ct_pipeline_destroy(CtPipeline pipeline) {
     if (!pipeline) return;
     delete pipeline->pipeline;
@@ -330,12 +349,18 @@ void ct_clear_scissor(CtSwapchain swapchain) {
 }
 
 CtResult ct_render_target_create(CtDevice device, CtSwapchain swapchain, uint32_t width, uint32_t height, CtRenderTarget* out_target) {
+    return ct_render_target_create_with_depth(device, swapchain, width, height, 0, out_target);
+}
+
+CtResult ct_render_target_create_with_depth(CtDevice device, CtSwapchain swapchain,
+                                            uint32_t width, uint32_t height, int depth,
+                                            CtRenderTarget* out_target) {
     if (invalid(!device || !device->device || !swapchain || !swapchain->swapchain ||
                 !out_target || width == 0 || height == 0)) return CT_ERR_INVALID_ARGUMENT;
     *out_target = nullptr;
     auto* impl = new CtRenderTargetImpl();
     impl->device = device->device;
-    CtResult r = impl->device->createRenderTarget(swapchain->swapchain, width, height, &impl->target);
+    CtResult r = impl->device->createRenderTarget(swapchain->swapchain, width, height, depth != 0, &impl->target);
     if (r != CT_OK) { delete impl; return r; }
     impl->texture.texture = impl->target->texture();
     *out_target = impl;
@@ -354,6 +379,13 @@ void ct_render_target_get_size(CtRenderTarget target, uint32_t* width, uint32_t*
     target->target->getSize(w, h);
     if (width) *width = w;
     if (height) *height = h;
+}
+
+CtResult ct_render_target_read_pixels(CtRenderTarget target, void* pixels) {
+    if (invalid(!target || !target->target || !pixels)) return CT_ERR_INVALID_ARGUMENT;
+    uint32_t width = 0, height = 0;
+    target->target->getSize(width, height);
+    return target->target->readPixels(pixels, static_cast<size_t>(width) * height * 4);
 }
 
 CtRenderTargetTexture ct_render_target_texture(CtRenderTarget target) {
@@ -387,9 +419,67 @@ CtResult ct_render_target_draw_vertices(CtRenderTarget target, CtPipeline pipeli
     return target->target->drawVertices(vertices, sizeof(CtVertex) * vertex_count, vertex_count);
 }
 
+CtResult ct_render_target_draw_vertices3d(CtRenderTarget target, CtPipeline pipeline, const void* vertices, uint32_t vertex_count) {
+    if (invalid(!target || !target->target || !pipeline || !pipeline->pipeline || !vertices))
+        return CT_ERR_INVALID_ARGUMENT;
+    target->target->bindPipeline(pipeline->pipeline);
+    return target->target->drawVertices(vertices, sizeof(CtVertex3D) * vertex_count, vertex_count);
+}
+
 void ct_render_target_end(CtRenderTarget target) {
     if (!target || !target->target) return;
     target->target->endPass();
+}
+
+CtResult ct_post_process_builtin(CtDevice device, CtSwapchain swapchain,
+                                  CtRenderTarget source, CtPostProcessEffect effect) {
+    if (invalid(!device || !device->device || !swapchain || !swapchain->swapchain ||
+                !source || !source->target)) return CT_ERR_INVALID_ARGUMENT;
+    const bool dxil = device->device->backend() == CT_BACKEND_D3D12;
+    const char* vsPath = nullptr;
+    const char* fsPath = nullptr;
+    switch (effect) {
+    case CT_POST_PROCESS_GRAYSCALE:
+        vsPath = dxil ? CETUS_POST_GRAY_VS_DXIL_A : CETUS_POST_GRAY_VS_SPV_A;
+        fsPath = dxil ? CETUS_POST_GRAY_FS_DXIL_A : CETUS_POST_GRAY_FS_SPV_A;
+        break;
+    case CT_POST_PROCESS_INVERT:
+        vsPath = dxil ? CETUS_POST_INVERT_VS_DXIL_A : CETUS_POST_INVERT_VS_SPV_A;
+        fsPath = dxil ? CETUS_POST_INVERT_FS_DXIL_A : CETUS_POST_INVERT_FS_SPV_A;
+        break;
+    case CT_POST_PROCESS_SEPIA:
+        vsPath = dxil ? CETUS_POST_SEPIA_VS_DXIL_A : CETUS_POST_SEPIA_VS_SPV_A;
+        fsPath = dxil ? CETUS_POST_SEPIA_FS_DXIL_A : CETUS_POST_SEPIA_FS_SPV_A;
+        break;
+    case CT_POST_PROCESS_TONEMAP:
+        vsPath = dxil ? CETUS_POST_TONEMAP_VS_DXIL_A : CETUS_POST_TONEMAP_VS_SPV_A;
+        fsPath = dxil ? CETUS_POST_TONEMAP_FS_DXIL_A : CETUS_POST_TONEMAP_FS_SPV_A;
+        break;
+    default:
+        return CT_ERR_INVALID_ARGUMENT;
+    }
+    auto readShader = [](const char* path, std::vector<char>& out) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) return false;
+        out.assign(std::istreambuf_iterator<char>(file), {});
+        return !out.empty();
+    };
+    std::vector<char> vs, fs;
+    if (!readShader(vsPath, vs) || !readShader(fsPath, fs)) {
+        cetus::setLastError("built-in post-process shader not found");
+        return CT_ERR_SHADER;
+    }
+    const size_t index = static_cast<size_t>(effect);
+    static CtShader shaders[4] = {};
+    static CtPipeline pipelines[4] = {};
+    if (!pipelines[index]) {
+        const CtShaderFormat format = dxil ? CT_SHADER_DXIL : CT_SHADER_SPV;
+        CtResult r = ct_shader_create(device, vs.data(), vs.size(), fs.data(), fs.size(), format, &shaders[index]);
+        if (r != CT_OK) return r;
+        r = ct_pipeline_create(device, swapchain, shaders[index], &pipelines[index]);
+        if (r != CT_OK) return r;
+    }
+    return ct_post_process(swapchain, pipelines[index], ct_render_target_texture(source));
 }
 
 CtResult ct_end_post_process(CtSwapchain swapchain) {
