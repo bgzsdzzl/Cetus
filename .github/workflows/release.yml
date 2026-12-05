@@ -134,7 +134,7 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/*.crate
-            dist/*.nupkg
+            dist/**/*.nupkg
           body_path: ${{ github.workspace }}/RELEASE_NOTES.md
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
