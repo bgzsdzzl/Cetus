@@ -39,6 +39,10 @@ pub struct CtBufferImpl { _p: [u8; 0] }
 pub struct CtShaderImpl { _p: [u8; 0] }
 #[repr(C)]
 pub struct CtPipelineImpl { _p: [u8; 0] }
+#[repr(C)]
+pub struct CtTextureImpl { _p: [u8; 0] }
+#[repr(C)]
+pub struct CtRenderTargetImpl { _p: [u8; 0] }
 
 pub type CtInstance = *mut CtInstanceImpl;
 pub type CtDevice = *mut CtDeviceImpl;
@@ -46,6 +50,9 @@ pub type CtWindow = *mut CtWindowImpl;
 pub type CtSwapchain = *mut CtSwapchainImpl;
 pub type CtShader = *mut CtShaderImpl;
 pub type CtPipeline = *mut CtPipelineImpl;
+pub type CtTexture = *mut CtTextureImpl;
+pub type CtRenderTarget = *mut CtRenderTargetImpl;
+pub type CtRenderTargetTexture = CtTexture;
 #[repr(C)]
 pub struct CtApplicationImpl { _p: [u8; 0] }
 pub type CtApplication = *mut CtApplicationImpl;
@@ -124,6 +131,10 @@ pub struct CtWindowDesc {
     pub title: *const c_char,
 }
 
+pub const CT_WINDOW_DEFAULT: u32 = 0;
+pub const CT_WINDOW_FRAMELESS: u32 = 1;
+pub const CT_WINDOW_FULLSCREEN: u32 = 2;
+
 #[repr(C)]
 #[derive(Copy, Clone, Debug)]
 pub struct Vertex {
@@ -151,7 +162,12 @@ extern "C" {
     pub fn ct_instance_backend_name(instance: CtInstance) -> *const c_char;
 
     pub fn ct_window_create(desc: *const CtWindowDesc, out: *mut CtWindow) -> CtResult;
+    pub fn ct_window_create_with_flags(desc: *const CtWindowDesc, flags: u32, out: *mut CtWindow) -> CtResult;
     pub fn ct_window_destroy(window: CtWindow);
+    pub fn ct_window_set_frameless(window: CtWindow, frameless: c_int);
+    pub fn ct_window_frameless(window: CtWindow) -> c_int;
+    pub fn ct_window_set_fullscreen(window: CtWindow, fullscreen: c_int);
+    pub fn ct_window_fullscreen(window: CtWindow) -> c_int;
     pub fn ct_window_poll_events(window: CtWindow);
     pub fn ct_window_should_close(window: CtWindow) -> c_int;
     pub fn ct_window_native_handle(window: CtWindow) -> *mut c_void;
@@ -257,12 +273,30 @@ extern "C" {
                               out: *mut CtPipeline) -> CtResult;
     pub fn ct_pipeline_destroy(pipeline: CtPipeline);
 
+    pub fn ct_texture_create(device: CtDevice, width: u32, height: u32,
+                             pixels: *const c_void, out: *mut CtTexture) -> CtResult;
+    pub fn ct_texture_destroy(texture: CtTexture);
+    pub fn ct_texture_update(texture: CtTexture, pixels: *const c_void) -> CtResult;
+    pub fn ct_bind_texture(swapchain: CtSwapchain, texture: CtTexture);
+
     pub fn ct_begin_frame(swapchain: CtSwapchain) -> CtResult;
     pub fn ct_begin_render_pass(swapchain: CtSwapchain, r: c_float, g: c_float, b: c_float, a: c_float) -> CtResult;
     pub fn ct_bind_pipeline(swapchain: CtSwapchain, pipeline: CtPipeline);
     pub fn ct_draw(swapchain: CtSwapchain, vertices: u32, instances: u32);
     pub fn ct_draw_vertices(swapchain: CtSwapchain, pipeline: CtPipeline,
                             vertices: *const Vertex, count: u32) -> CtResult;
+    pub fn ct_post_process(swapchain: CtSwapchain, pipeline: CtPipeline, source: CtTexture) -> CtResult;
+    pub fn ct_render_target_create(device: CtDevice, swapchain: CtSwapchain, width: u32, height: u32, out: *mut CtRenderTarget) -> CtResult;
+    pub fn ct_render_target_destroy(target: CtRenderTarget);
+    pub fn ct_render_target_get_size(target: CtRenderTarget, width: *mut u32, height: *mut u32);
+    pub fn ct_render_target_texture(target: CtRenderTarget) -> CtRenderTargetTexture;
+    pub fn ct_render_target_begin(target: CtRenderTarget, r: c_float, g: c_float, b: c_float, a: c_float) -> CtResult;
+    pub fn ct_render_target_bind_pipeline(target: CtRenderTarget, pipeline: CtPipeline);
+    pub fn ct_render_target_bind_texture(target: CtRenderTarget, texture: CtTexture);
+    pub fn ct_render_target_draw(target: CtRenderTarget, vertices: u32, instances: u32);
+    pub fn ct_render_target_draw_vertices(target: CtRenderTarget, pipeline: CtPipeline, vertices: *const Vertex, count: u32) -> CtResult;
+    pub fn ct_render_target_end(target: CtRenderTarget);
+    pub fn ct_end_post_process(swapchain: CtSwapchain) -> CtResult;
     pub fn ct_end_render_pass(swapchain: CtSwapchain);
     pub fn ct_end_frame(swapchain: CtSwapchain, vsync: c_int) -> CtResult;
 }

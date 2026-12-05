@@ -12,23 +12,31 @@ bool g_classRegistered = false;
 
 class Win32Window final : public IWindow {
 public:
-    Win32Window(uint32_t width, uint32_t height, const char* title) {
+    Win32Window(uint32_t width, uint32_t height, const char* title, uint32_t flags) {
         registerClass();
 
+        frameless_ = (flags & CT_WINDOW_FRAMELESS) != 0;
+        const bool fullscreen = (flags & CT_WINDOW_FULLSCREEN) != 0;
         int w = static_cast<int>(width);
         int h = static_cast<int>(height);
-        RECT rect{ 0, 0, w, h };
-        AdjustWindowRectEx(&rect, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_OVERLAPPEDWINDOW);
-        int winW = rect.right - rect.left;
-        int winH = rect.bottom - rect.top;
+        int winW = w;
+        int winH = h;
+        const DWORD style = frameless_ ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+        const DWORD exStyle = frameless_ ? WS_EX_APPWINDOW : WS_EX_OVERLAPPEDWINDOW;
+        if (!frameless_) {
+            RECT rect{ 0, 0, w, h };
+            AdjustWindowRectEx(&rect, style, FALSE, exStyle);
+            winW = rect.right - rect.left;
+            winH = rect.bottom - rect.top;
+        }
 
-        int len = MultiByteToWideChar(CP_UTF8, 0, title, -1, nullptr, 0);
+        int len = MultiByteToWideChar(CP_UTF8, 0, title ? title : "Cetus", -1, nullptr, 0);
         std::wstring wide(len > 0 ? static_cast<size_t>(len) : 1, L'\0');
-        if (len > 0) MultiByteToWideChar(CP_UTF8, 0, title, -1, wide.data(), len);
+        if (len > 0) MultiByteToWideChar(CP_UTF8, 0, title ? title : "Cetus", -1, wide.data(), len);
 
         hwnd_ = CreateWindowExW(
-            WS_EX_OVERLAPPEDWINDOW, kWindowClass, wide.c_str(),
-            WS_OVERLAPPEDWINDOW,
+            exStyle, kWindowClass, wide.c_str(),
+            style,
             CW_USEDEFAULT, CW_USEDEFAULT, winW, winH,
             nullptr, nullptr, GetModuleHandleW(nullptr), this);
 
@@ -40,6 +48,7 @@ public:
         height_ = height;
         ShowWindow(hwnd_, SW_SHOW);
         UpdateWindow(hwnd_);
+        if (fullscreen) setFullscreen(true);
     }
 
     ~Win32Window() override {
@@ -49,6 +58,47 @@ public:
     void* nativeHandle() const override { return hwnd_; }
     uint32_t width() const override { return width_; }
     uint32_t height() const override { return height_; }
+
+    void setFrameless(bool frameless) override {
+        if (frameless_ == frameless) return;
+        const bool wasFullscreen = fullscreen_;
+        if (wasFullscreen) setFullscreen(false);
+        frameless_ = frameless;
+        const DWORD style = frameless_ ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+        const DWORD exStyle = frameless_ ? WS_EX_APPWINDOW : WS_EX_OVERLAPPEDWINDOW;
+        SetWindowLongPtrW(hwnd_, GWL_STYLE, style);
+        SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, exStyle);
+        SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        if (wasFullscreen) setFullscreen(true);
+    }
+    bool frameless() const override { return frameless_; }
+
+    void setFullscreen(bool fullscreen) override {
+        if (!hwnd_ || fullscreen_ == fullscreen) return;
+        if (fullscreen) {
+            GetWindowRect(hwnd_, &restoreRect_);
+            restoreValid_ = true;
+            MONITORINFO info{ sizeof(info) };
+            HMONITOR monitor = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
+            if (GetMonitorInfoW(monitor, &info)) {
+                SetWindowPos(hwnd_, nullptr,
+                             info.rcMonitor.left, info.rcMonitor.top,
+                             info.rcMonitor.right - info.rcMonitor.left,
+                             info.rcMonitor.bottom - info.rcMonitor.top,
+                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
+        } else if (restoreValid_) {
+            SetWindowPos(hwnd_, nullptr,
+                         restoreRect_.left, restoreRect_.top,
+                         restoreRect_.right - restoreRect_.left,
+                         restoreRect_.bottom - restoreRect_.top,
+                         SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            restoreValid_ = false;
+        }
+        fullscreen_ = fullscreen;
+    }
+    bool fullscreen() const override { return fullscreen_; }
 
     void pollEvents() override {
         MSG msg;
@@ -140,7 +190,7 @@ private:
         wc.lpfnWndProc = &Win32Window::wndProc;
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-        wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+        wc.hbrBackground = nullptr;
         wc.lpszClassName = kWindowClass;
         if (!RegisterClassExW(&wc)) {
             setLastError("RegisterClassExW failed");
@@ -152,13 +202,17 @@ private:
     uint32_t width_ = 0;
     uint32_t height_ = 0;
     bool shouldClose_ = false;
+    bool frameless_ = false;
+    bool fullscreen_ = false;
+    bool restoreValid_ = false;
+    RECT restoreRect_{};
     std::deque<WindowEvent> events_;
 };
 
 } // namespace
 
-IWindow* createPlatformWindow(uint32_t width, uint32_t height, const char* title) {
-    auto* w = new Win32Window(width, height, title);
+IWindow* createPlatformWindow(uint32_t width, uint32_t height, const char* title, uint32_t flags) {
+    auto* w = new Win32Window(width, height, title, flags);
     if (!w->nativeHandle()) { delete w; return nullptr; }
     return w;
 }

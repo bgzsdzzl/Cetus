@@ -6,6 +6,9 @@ namespace Cetus;
 public enum Backend : uint { Auto = 0, Vulkan = 1, D3D12 = 2, Metal = 3 }
 public enum ShaderFormat : uint { Spv = 0, Dxil = 1 }
 
+[System.Flags]
+public enum WindowFlags : uint { Default = 0, Frameless = 1, Fullscreen = 2 }
+
 public enum Signal : uint
 {
     Destroyed = 0, Clicked = 1, ValueChanged = 2, TextChanged = 3,
@@ -48,7 +51,12 @@ public static class Native
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)] public static extern IntPtr ct_instance_backend_name(IntPtr instance);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_window_create(ref WindowDesc desc, out IntPtr window);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_window_create_with_flags(ref WindowDesc desc, uint flags, out IntPtr window);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_window_destroy(IntPtr window);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_window_set_frameless(IntPtr window, int frameless);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int ct_window_frameless(IntPtr window);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_window_set_fullscreen(IntPtr window, int fullscreen);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int ct_window_fullscreen(IntPtr window);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_window_poll_events(IntPtr window);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int ct_window_should_close(IntPtr window);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_window_width(IntPtr window);
@@ -164,6 +172,18 @@ public static class Native
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_bind_pipeline(IntPtr swapchain, IntPtr pipeline);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_draw(IntPtr swapchain, uint vertices, uint instances);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_draw_vertices(IntPtr swapchain, IntPtr pipeline, IntPtr vertices, uint count);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_post_process(IntPtr swapchain, IntPtr pipeline, IntPtr source);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_create(IntPtr device, IntPtr swapchain, uint width, uint height, out IntPtr target);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_destroy(IntPtr target);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_get_size(IntPtr target, out uint width, out uint height);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_render_target_texture(IntPtr target);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_begin(IntPtr target, float r, float g, float b, float a);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_bind_pipeline(IntPtr target, IntPtr pipeline);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_bind_texture(IntPtr target, IntPtr texture);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_draw(IntPtr target, uint vertices, uint instances);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_render_target_draw_vertices(IntPtr target, IntPtr pipeline, IntPtr vertices, uint count);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_render_target_end(IntPtr target);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_end_post_process(IntPtr swapchain);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_end_render_pass(IntPtr swapchain);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_end_frame(IntPtr swapchain, int vsync);
 
@@ -210,18 +230,20 @@ public sealed class Instance : IDisposable
 public sealed class Window : IDisposable
 {
     private IntPtr _handle;
-    public Window(uint width, uint height, string title)
+    public Window(uint width, uint height, string title, WindowFlags flags = WindowFlags.Default)
     {
         IntPtr t = Marshal.StringToHGlobalAnsi(title);
         try
         {
             var desc = new WindowDesc { Width = width, Height = height, Title = t };
-            Native.Check(Native.ct_window_create(ref desc, out _handle));
+            Native.Check(Native.ct_window_create_with_flags(ref desc, (uint)flags, out _handle));
         }
         finally { Marshal.FreeHGlobal(t); }
     }
     public void PollEvents() => Native.ct_window_poll_events(_handle);
     public bool ShouldClose => Native.ct_window_should_close(_handle) != 0;
+    public bool Frameless { get => Native.ct_window_frameless(_handle) != 0; set => Native.ct_window_set_frameless(_handle, value ? 1 : 0); }
+    public bool Fullscreen { get => Native.ct_window_fullscreen(_handle) != 0; set => Native.ct_window_set_fullscreen(_handle, value ? 1 : 0); }
     public IntPtr Handle => _handle;
     public void Dispose() { if (_handle != IntPtr.Zero) { Native.ct_window_destroy(_handle); _handle = IntPtr.Zero; } }
 }

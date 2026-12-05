@@ -15,6 +15,56 @@ are header-only.
 | `font.h` | Font loading (`ct_font_load`, `ct_font_supports`) |
 | `cetus.hpp` | C++ RAII wrappers |
 
+## Custom-drawn windows
+
+A `CtWindow` can be used without `CtUiContext`. Create a borderless custom-drawn window and use raw RHI calls (`ct_begin_render_pass`, `ct_draw_vertices`, `ct_end_render_pass`, `ct_end_frame`); `ct_ui_render` is optional.
+
+```c
+CtWindowDesc desc = { 1280, 720, "Custom" };
+CtWindow window = NULL;
+ct_window_create_with_flags(&desc,
+    CT_WINDOW_FRAMELESS | CT_WINDOW_FULLSCREEN, &window);
+/* draw yourself ... */
+ct_window_set_fullscreen(window, 0);
+ct_window_set_frameless(window, 0);
+```
+
+Flags: `CT_WINDOW_DEFAULT`, `CT_WINDOW_FRAMELESS`, `CT_WINDOW_FULLSCREEN`.
+Runtime: `ct_window_set_frameless` / `ct_window_frameless`,
+`ct_window_set_fullscreen` / `ct_window_fullscreen`.
+C++ `ct::Window(..., flags)`, C# `WindowFlags`, Rust `CT_WINDOW_*` expose the same API.
+
+On Wayland, borderless mode uses `xdg-decoration-unstable-v1` when the compositor provides it; fullscreen uses `xdg_toplevel_set_fullscreen`.
+
+## Post-processing
+
+`ct_post_process(swapchain, pipeline, source)` draws a fullscreen triangle inside
+an active render pass. `pipeline` uses your post-processing shader; `source` is a
+`CtTexture`. The shader samples `Texture2D<float4>` at `t0` and `SamplerState` at `s0`.
+The helper binds the pipeline and source texture.
+
+For complete offscreen post-processing, create a `CtRenderTarget`. Render into it, then post-process from `ct_render_target_texture`:
+
+```c
+ct_begin_frame(swapchain);
+ct_render_target_create(device, swapchain, w, h, &target);
+ct_render_target_begin(target, 0, 0, 0, 1);
+ct_render_target_draw_vertices(target, scenePipeline, vertices, count);
+ct_render_target_end(target);
+
+ct_begin_render_pass(swapchain, 0, 0, 0, 1);
+ct_post_process(swapchain, postPipeline, ct_render_target_texture(target));
+ct_end_render_pass(swapchain);
+ct_end_frame(swapchain, 1);
+ct_end_post_process(swapchain);
+ct_render_target_destroy(target);
+```
+
+`CtRenderTarget` provides render-to-texture, `CtRenderTargetTexture`, `begin`/`end`,
+`bindPipeline`, `bindTexture`, `draw`, `drawVertices`, `getSize`, layout transitions
+and synchronization on Vulkan and D3D12. `ct_pipeline_create` may be reused for an
+offscreen target. Metal currently returns `CT_ERR_NOT_SUPPORTED` for `CtRenderTarget`.
+
 ## RHI
 
 ```

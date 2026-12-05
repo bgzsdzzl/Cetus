@@ -38,6 +38,19 @@ public:
     virtual uint32_t height() const = 0;
 };
 
+class IRenderTarget {
+public:
+    virtual ~IRenderTarget() = default;
+    virtual CtResult beginPass(float r, float g, float b, float a) = 0;
+    virtual void bindPipeline(IPipeline* pipeline) = 0;
+    virtual void bindTexture(ITexture* texture) = 0;
+    virtual void draw(uint32_t vertexCount, uint32_t instanceCount) = 0;
+    virtual CtResult drawVertices(const void* vertices, size_t dataSize, uint32_t vertexCount) = 0;
+    virtual void endPass() = 0;
+    virtual void getSize(uint32_t& width, uint32_t& height) const = 0;
+    virtual ITexture* texture() = 0;
+};
+
 class ISwapchain {
 public:
     virtual ~ISwapchain() = default;
@@ -64,6 +77,8 @@ public:
     virtual CtResult createPipeline(ISwapchain* swapchain, IShader* shader, IPipeline** out) = 0;
     virtual CtResult createTexture(uint32_t width, uint32_t height,
                                    const void* pixels, ITexture** out) = 0;
+    virtual CtResult createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height,
+                                        IRenderTarget** out) = 0;
     virtual CtResult createBuffer(size_t size, const void* data, IBuffer** out) = 0;
     virtual void waitIdle() = 0;
 };

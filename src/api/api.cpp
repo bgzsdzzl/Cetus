@@ -38,6 +38,12 @@ struct CtTextureImpl {
     cetus::ITexture* texture = nullptr;
 };
 
+struct CtRenderTargetImpl {
+    cetus::IRenderTarget* target = nullptr;
+    CtTextureImpl texture;
+    cetus::IDevice* device = nullptr;
+};
+
 struct CtBufferImpl {
     cetus::IBuffer* buffer = nullptr;
 };
@@ -118,14 +124,34 @@ int ct_backend_available(CtBackend backend) {
 }
 
 CtResult ct_window_create(const CtWindowDesc* desc, CtWindow* out_window) {
+    return ct_window_create_with_flags(desc, CT_WINDOW_DEFAULT, out_window);
+}
+
+CtResult ct_window_create_with_flags(const CtWindowDesc* desc, uint32_t flags, CtWindow* out_window) {
     if (invalid(!desc || !out_window)) return CT_ERR_INVALID_ARGUMENT;
     *out_window = nullptr;
     auto* impl = new CtWindowImpl();
     impl->window = cetus::createPlatformWindow(desc->width, desc->height,
-                                               desc->title ? desc->title : "Cetus");
+                                               desc->title ? desc->title : "Cetus", flags);
     if (!impl->window) { delete impl; return CT_ERR_PLATFORM; }
     *out_window = impl;
     return CT_OK;
+}
+
+void ct_window_set_frameless(CtWindow window, int frameless) {
+    if (window && window->window) window->window->setFrameless(frameless != 0);
+}
+
+int ct_window_frameless(CtWindow window) {
+    return window && window->window && window->window->frameless() ? 1 : 0;
+}
+
+void ct_window_set_fullscreen(CtWindow window, int fullscreen) {
+    if (window && window->window) window->window->setFullscreen(fullscreen != 0);
+}
+
+int ct_window_fullscreen(CtWindow window) {
+    return window && window->window && window->window->fullscreen() ? 1 : 0;
 }
 
 void ct_window_destroy(CtWindow window) {
@@ -303,6 +329,74 @@ void ct_clear_scissor(CtSwapchain swapchain) {
     swapchain->swapchain->setScissor(false, 0.0f, 0.0f, 0.0f, 0.0f);
 }
 
+CtResult ct_render_target_create(CtDevice device, CtSwapchain swapchain, uint32_t width, uint32_t height, CtRenderTarget* out_target) {
+    if (invalid(!device || !device->device || !swapchain || !swapchain->swapchain ||
+                !out_target || width == 0 || height == 0)) return CT_ERR_INVALID_ARGUMENT;
+    *out_target = nullptr;
+    auto* impl = new CtRenderTargetImpl();
+    impl->device = device->device;
+    CtResult r = impl->device->createRenderTarget(swapchain->swapchain, width, height, &impl->target);
+    if (r != CT_OK) { delete impl; return r; }
+    impl->texture.texture = impl->target->texture();
+    *out_target = impl;
+    return CT_OK;
+}
+
+void ct_render_target_destroy(CtRenderTarget target) {
+    if (!target) return;
+    delete target->target;
+    delete target;
+}
+
+void ct_render_target_get_size(CtRenderTarget target, uint32_t* width, uint32_t* height) {
+    if (!target || !target->target) return;
+    uint32_t w = 0, h = 0;
+    target->target->getSize(w, h);
+    if (width) *width = w;
+    if (height) *height = h;
+}
+
+CtRenderTargetTexture ct_render_target_texture(CtRenderTarget target) {
+    return target && target->texture.texture ? &target->texture : nullptr;
+}
+
+CtResult ct_render_target_begin(CtRenderTarget target, float r, float g, float b, float a) {
+    if (invalid(!target || !target->target)) return CT_ERR_INVALID_ARGUMENT;
+    return target->target->beginPass(r, g, b, a);
+}
+
+void ct_render_target_bind_pipeline(CtRenderTarget target, CtPipeline pipeline) {
+    if (!target || !target->target || !pipeline || !pipeline->pipeline) return;
+    target->target->bindPipeline(pipeline->pipeline);
+}
+
+void ct_render_target_bind_texture(CtRenderTarget target, CtTexture texture) {
+    if (!target || !target->target) return;
+    target->target->bindTexture(texture ? texture->texture : nullptr);
+}
+
+void ct_render_target_draw(CtRenderTarget target, uint32_t vertex_count, uint32_t instance_count) {
+    if (!target || !target->target) return;
+    target->target->draw(vertex_count, instance_count);
+}
+
+CtResult ct_render_target_draw_vertices(CtRenderTarget target, CtPipeline pipeline, const CtVertex* vertices, uint32_t vertex_count) {
+    if (invalid(!target || !target->target || !pipeline || !pipeline->pipeline || !vertices))
+        return CT_ERR_INVALID_ARGUMENT;
+    target->target->bindPipeline(pipeline->pipeline);
+    return target->target->drawVertices(vertices, sizeof(CtVertex) * vertex_count, vertex_count);
+}
+
+void ct_render_target_end(CtRenderTarget target) {
+    if (!target || !target->target) return;
+    target->target->endPass();
+}
+
+CtResult ct_end_post_process(CtSwapchain swapchain) {
+    if (invalid(!swapchain || !swapchain->swapchain)) return CT_ERR_INVALID_ARGUMENT;
+    return CT_OK;
+}
+
 CtResult ct_begin_frame(CtSwapchain swapchain) {
     if (invalid(!swapchain || !swapchain->swapchain)) return CT_ERR_INVALID_ARGUMENT;
     return swapchain->swapchain->beginFrame();
@@ -328,6 +422,19 @@ CtResult ct_draw_vertices(CtSwapchain swapchain, CtPipeline pipeline,
     if (invalid(!swapchain || !swapchain->swapchain || !pipeline || !pipeline->pipeline || !vertices))
         return CT_ERR_INVALID_ARGUMENT;
     return swapchain->swapchain->drawVertices(vertices, sizeof(CtVertex) * vertex_count, vertex_count);
+}
+
+CtResult ct_post_process(CtSwapchain swapchain, CtPipeline pipeline, CtTexture source) {
+    if (invalid(!swapchain || !swapchain->swapchain || !pipeline || !pipeline->pipeline ||
+                !source || !source->texture)) return CT_ERR_INVALID_ARGUMENT;
+    const CtVertex fullscreen[3] = {
+        { -1.0f, -1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f },
+        {  3.0f, -1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.0f },
+        { -1.0f,  3.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 2.0f },
+    };
+    swapchain->swapchain->bindPipeline(pipeline->pipeline);
+    swapchain->swapchain->bindTexture(source->texture);
+    return swapchain->swapchain->drawVertices(fullscreen, sizeof(fullscreen), 3);
 }
 
 void ct_end_render_pass(CtSwapchain swapchain) {

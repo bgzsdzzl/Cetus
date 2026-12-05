@@ -17,9 +17,9 @@ inline void check(CtResult r, const char* what) {
 
 class Window {
 public:
-    Window(uint32_t w, uint32_t h, const char* title) {
+    Window(uint32_t w, uint32_t h, const char* title, uint32_t flags = CT_WINDOW_DEFAULT) {
         CtWindowDesc d{ w, h, title };
-        check(ct_window_create(&d, &handle_), "ct_window_create");
+        check(ct_window_create_with_flags(&d, flags, &handle_), "ct_window_create_with_flags");
     }
     ~Window() { if (handle_) ct_window_destroy(handle_); }
     Window(const Window&) = delete;
@@ -29,6 +29,10 @@ public:
     void* native() const { return ct_window_native_handle(handle_); }
     uint32_t width() const { return ct_window_width(handle_); }
     uint32_t height() const { return ct_window_height(handle_); }
+    void setFrameless(bool frameless) { ct_window_set_frameless(handle_, frameless ? 1 : 0); }
+    bool frameless() const { return ct_window_frameless(handle_) != 0; }
+    void setFullscreen(bool fullscreen) { ct_window_set_fullscreen(handle_, fullscreen ? 1 : 0); }
+    bool fullscreen() const { return ct_window_fullscreen(handle_) != 0; }
     CtWindow handle() const { return handle_; }
 private:
     CtWindow handle_ = nullptr;

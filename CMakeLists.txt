@@ -68,6 +68,7 @@ else()
     src/platform/window_wayland.cpp
     src/platform/window_linux.cpp
     third_party/xdg-shell-protocol.c
+    third_party/xdg-decoration-unstable-v1-protocol.c
   )
   list(APPEND CETUS_PRIVATE_INCLUDES ${X11_INCLUDE_DIR} ${WAYLAND_INCLUDE_DIRS})
   list(APPEND CETUS_PRIVATE_LIBS ${X11_LIBRARIES} ${WAYLAND_LIBRARIES})
@@ -206,6 +207,16 @@ if(CETUS_BUILD_TESTS)
   add_executable(cetus_test_font tests/test_font.cpp)
   target_link_libraries(cetus_test_font PRIVATE cetus::cetus)
   add_test(NAME cetus_font COMMAND cetus_test_font)
+
+  add_executable(cetus_test_window tests/test_window.cpp)
+  target_link_libraries(cetus_test_window PRIVATE cetus::cetus)
+  add_test(NAME cetus_window COMMAND cetus_test_window)
+
+  add_executable(cetus_test_render_target tests/test_render_target.cpp)
+  target_link_libraries(cetus_test_render_target PRIVATE cetus::cetus)
+  target_include_directories(cetus_test_render_target PRIVATE ${CMAKE_BINARY_DIR}/generated)
+  add_dependencies(cetus_test_render_target cetus_shader_target)
+  add_test(NAME cetus_render_target COMMAND cetus_test_render_target)
 endif()
 
 # ---- install ----

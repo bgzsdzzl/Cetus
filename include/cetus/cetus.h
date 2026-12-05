@@ -66,6 +66,8 @@ typedef struct CtSwapchainImpl* CtSwapchain;
 typedef struct CtShaderImpl*    CtShader;
 typedef struct CtPipelineImpl*  CtPipeline;
 typedef struct CtTextureImpl*   CtTexture;
+typedef struct CtRenderTargetImpl* CtRenderTarget;
+typedef struct CtTextureImpl*   CtRenderTargetTexture;
 typedef struct CtBufferImpl*    CtBuffer;
 
 typedef struct CtWindowDesc {
@@ -73,6 +75,11 @@ typedef struct CtWindowDesc {
     uint32_t    height;
     const char* title;
 } CtWindowDesc;
+
+/* Window creation flags for ct_window_create_with_flags. */
+#define CT_WINDOW_DEFAULT   0u
+#define CT_WINDOW_FRAMELESS 1u
+#define CT_WINDOW_FULLSCREEN 2u
 
 /* Position is in NDC (-1..1), color is linear RGBA, u/v are atlas texture coords. */
 typedef struct CtVertex {
@@ -103,7 +110,12 @@ CT_API int      ct_backend_available(CtBackend backend);
 
 /* ---- window ---- */
 CT_API CtResult ct_window_create(const CtWindowDesc* desc, CtWindow* out_window);
+CT_API CtResult ct_window_create_with_flags(const CtWindowDesc* desc, uint32_t flags, CtWindow* out_window);
 CT_API void     ct_window_destroy(CtWindow window);
+CT_API void     ct_window_set_frameless(CtWindow window, int frameless);
+CT_API int      ct_window_frameless(CtWindow window);
+CT_API void     ct_window_set_fullscreen(CtWindow window, int fullscreen);
+CT_API int      ct_window_fullscreen(CtWindow window);
 CT_API void     ct_window_poll_events(CtWindow window);
 CT_API int      ct_window_should_close(CtWindow window);
 CT_API void*    ct_window_native_handle(CtWindow window);
@@ -144,6 +156,32 @@ CT_API void     ct_texture_destroy(CtTexture texture);
 CT_API CtResult ct_texture_update(CtTexture texture, const void* pixels);
 CT_API void     ct_bind_texture(CtSwapchain swapchain, CtTexture texture);
 
+/* ---- render targets / post-processing ---- */
+CT_API CtResult ct_render_target_create(CtDevice device, CtSwapchain swapchain, uint32_t width, uint32_t height, CtRenderTarget* out_target);
+CT_API void     ct_render_target_destroy(CtRenderTarget target);
+CT_API void     ct_render_target_get_size(CtRenderTarget target, uint32_t* width, uint32_t* height);
+CT_API CtRenderTargetTexture ct_render_target_texture(CtRenderTarget target);
+CT_API CtResult ct_render_target_begin(CtRenderTarget target, float r, float g, float b, float a);
+CT_API void     ct_render_target_bind_pipeline(CtRenderTarget target, CtPipeline pipeline);
+CT_API void     ct_render_target_bind_texture(CtRenderTarget target, CtTexture texture);
+CT_API void     ct_render_target_draw(CtRenderTarget target, uint32_t vertex_count, uint32_t instance_count);
+CT_API CtResult ct_render_target_draw_vertices(CtRenderTarget target, CtPipeline pipeline, const CtVertex* vertices, uint32_t vertex_count);
+CT_API void     ct_render_target_end(CtRenderTarget target);
+CT_API CtResult ct_end_post_process(CtSwapchain swapchain);
+
+/* ---- render targets / post-processing ---- */
+CT_API CtResult ct_render_target_create(CtDevice device, CtSwapchain swapchain, uint32_t width, uint32_t height, CtRenderTarget* out_target);
+CT_API void     ct_render_target_destroy(CtRenderTarget target);
+CT_API void     ct_render_target_get_size(CtRenderTarget target, uint32_t* width, uint32_t* height);
+CT_API CtRenderTargetTexture ct_render_target_texture(CtRenderTarget target);
+CT_API CtResult ct_render_target_begin(CtRenderTarget target, float r, float g, float b, float a);
+CT_API void     ct_render_target_bind_pipeline(CtRenderTarget target, CtPipeline pipeline);
+CT_API void     ct_render_target_bind_texture(CtRenderTarget target, CtTexture texture);
+CT_API void     ct_render_target_draw(CtRenderTarget target, uint32_t vertex_count, uint32_t instance_count);
+CT_API CtResult ct_render_target_draw_vertices(CtRenderTarget target, CtPipeline pipeline, const CtVertex* vertices, uint32_t vertex_count);
+CT_API void     ct_render_target_end(CtRenderTarget target);
+CT_API CtResult ct_end_post_process(CtSwapchain swapchain);
+
 /* ---- frame ---- */
 CT_API CtResult ct_begin_frame(CtSwapchain swapchain);
 CT_API CtResult ct_begin_render_pass(CtSwapchain swapchain, float r, float g, float b, float a);
@@ -153,6 +191,7 @@ CT_API void     ct_clear_scissor(CtSwapchain swapchain);
 CT_API void     ct_draw(CtSwapchain swapchain, uint32_t vertex_count, uint32_t instance_count);
 CT_API CtResult ct_draw_vertices(CtSwapchain swapchain, CtPipeline pipeline,
                                  const CtVertex* vertices, uint32_t vertex_count);
+CT_API CtResult ct_post_process(CtSwapchain swapchain, CtPipeline pipeline, CtTexture source);
 CT_API void     ct_end_render_pass(CtSwapchain swapchain);
 CT_API CtResult ct_end_frame(CtSwapchain swapchain, int vsync);
 

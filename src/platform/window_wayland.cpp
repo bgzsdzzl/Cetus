@@ -2,6 +2,7 @@
 #include "core/cetus_internal.h"
 #include <wayland-client.h>
 #include "xdg-shell-client-protocol.h"
+#include "xdg-decoration-unstable-v1-client-protocol.h"
 #include <algorithm>
 #include <cstring>
 #include <deque>
@@ -12,9 +13,11 @@ namespace {
 
 class WaylandWindow final : public IWindow {
 public:
-    WaylandWindow(uint32_t width, uint32_t height, const char* title) {
+    WaylandWindow(uint32_t width, uint32_t height, const char* title, uint32_t flags) {
         width_ = width;
         height_ = height;
+        frameless_ = (flags & CT_WINDOW_FRAMELESS) != 0;
+        fullscreen_ = false;
         display_ = wl_display_connect(nullptr);
         if (!display_) { setLastError("wl_display_connect failed"); return; }
 
@@ -39,7 +42,12 @@ public:
         xdg_toplevel_add_listener(xdgToplevel_, &xdgToplevelListener_, this);
         xdg_toplevel_set_title(xdgToplevel_, title ? title : "Cetus");
         xdg_wm_base_add_listener(xdgBase_, &xdgBaseListener_, this);
+        if (decorationManager_) {
+            decoration_ = zxdg_decoration_manager_v1_get_toplevel_decoration(decorationManager_, xdgToplevel_);
+            applyFrameless();
+        }
         wl_surface_commit(surface_);
+        if (flags & CT_WINDOW_FULLSCREEN) setFullscreen(true);
 
         handle_.display = display_;
         handle_.surface = surface_;
@@ -47,6 +55,8 @@ public:
     }
 
     ~WaylandWindow() override {
+        if (decoration_) zxdg_toplevel_decoration_v1_destroy(decoration_);
+        if (decorationManager_) zxdg_decoration_manager_v1_destroy(decorationManager_);
         if (keyboard_) wl_keyboard_destroy(keyboard_);
         if (pointer_) wl_pointer_destroy(pointer_);
         if (seat_) wl_seat_destroy(seat_);
@@ -84,6 +94,24 @@ public:
 
     bool shouldClose() const override { return closed_; }
 
+    void setFrameless(bool frameless) override { frameless_ = frameless; applyFrameless(); }
+    bool frameless() const override { return frameless_; }
+    void applyFrameless() {
+        if (!decoration_) return;
+        zxdg_toplevel_decoration_v1_set_mode(decoration_,
+            frameless_ ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+                       : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+        if (display_) wl_display_flush(display_);
+    }
+    void setFullscreen(bool fullscreen) override {
+        if (!xdgToplevel_ || fullscreen_ == fullscreen) return;
+        if (fullscreen) xdg_toplevel_set_fullscreen(xdgToplevel_, nullptr);
+        else xdg_toplevel_unset_fullscreen(xdgToplevel_);
+        if (display_) wl_display_flush(display_);
+        fullscreen_ = fullscreen;
+    }
+    bool fullscreen() const override { return fullscreen_; }
+
     void pushMouse(WindowEventType type, float x, float y) {
         events_.push_back(WindowEvent{ type, x, y, 0, 0, 0, 0 });
     }
@@ -100,6 +128,10 @@ private:
             self->xdgBase_ = static_cast<xdg_wm_base*>(
                 wl_registry_bind(registry, name, &xdg_wm_base_interface,
                                  std::min(version, 1u)));
+        } else if (std::strcmp(interface, zxdg_decoration_manager_v1_interface.name) == 0) {
+            self->decorationManager_ = static_cast<zxdg_decoration_manager_v1*>(
+                wl_registry_bind(registry, name, &zxdg_decoration_manager_v1_interface,
+                                 std::min(version, 1u)));
         } else if (std::strcmp(interface, "wl_seat") == 0) {
             self->seat_ = static_cast<wl_seat*>(
                 wl_registry_bind(registry, name, &wl_seat_interface,
@@ -111,6 +143,7 @@ private:
 
     static void registryRemove(void*, wl_registry*, uint32_t) {}
 
+    static void seatName(void*, wl_seat*, const char*) {}
     static void seatCapabilities(void* data, wl_seat* seat, uint32_t capabilities) {
         auto* self = static_cast<WaylandWindow*>(data);
         if ((capabilities & WL_SEAT_CAPABILITY_POINTER) && !self->pointer_) {
@@ -173,7 +206,12 @@ private:
     static void xdgToplevelConfigure(void* data, xdg_toplevel*, int32_t width,
                                      int32_t height, wl_array* states) {
         auto* self = static_cast<WaylandWindow*>(data);
-        (void)states;
+        self->fullscreen_ = false;
+        const auto* stateData = static_cast<const uint32_t*>(states->data);
+        const size_t stateCount = states->size / sizeof(uint32_t);
+        for (size_t i = 0; i < stateCount; ++i) {
+            if (stateData[i] == XDG_TOPLEVEL_STATE_FULLSCREEN) self->fullscreen_ = true;
+        }
         if (width > 0) self->width_ = static_cast<uint32_t>(width);
         if (height > 0) self->height_ = static_cast<uint32_t>(height);
         self->events_.push_back(WindowEvent{ WindowEventType::Resize, 0.f, 0.f, 0, 0,
@@ -186,7 +224,7 @@ private:
     }
 
     wl_registry_listener registryListener_{ registryGlobal, registryRemove };
-    wl_seat_listener seatListener_{ seatCapabilities };
+    wl_seat_listener seatListener_{ seatCapabilities, seatName };
     wl_pointer_listener pointerListener_{
         pointerEnter, pointerLeave, pointerMotion, pointerButton, pointerAxis,
         nullptr, nullptr, nullptr, nullptr, nullptr
@@ -202,6 +240,8 @@ private:
     wl_registry* registry_ = nullptr;
     wl_compositor* compositor_ = nullptr;
     xdg_wm_base* xdgBase_ = nullptr;
+    zxdg_decoration_manager_v1* decorationManager_ = nullptr;
+    zxdg_toplevel_decoration_v1* decoration_ = nullptr;
     wl_seat* seat_ = nullptr;
     wl_pointer* pointer_ = nullptr;
     wl_keyboard* keyboard_ = nullptr;
@@ -213,13 +253,15 @@ private:
     uint32_t width_ = 0, height_ = 0;
     bool closed_ = false;
     bool ready_ = false;
+    bool frameless_ = false;
+    bool fullscreen_ = false;
     std::deque<WindowEvent> events_;
 };
 
 } // namespace
 
-IWindow* createWaylandWindow(uint32_t width, uint32_t height, const char* title) {
-    auto* window = new WaylandWindow(width, height, title);
+IWindow* createWaylandWindow(uint32_t width, uint32_t height, const char* title, uint32_t flags) {
+    auto* window = new WaylandWindow(width, height, title, flags);
     if (!window->nativeHandle()) { delete window; return nullptr; }
     return window;
 }

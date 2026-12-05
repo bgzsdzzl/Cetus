@@ -21,6 +21,20 @@ class CocoaWindow;
     if (self.owner) self.owner->pushClose();
     return YES;
 }
+- (void)windowDidEnterFullScreen:(NSNotification*)notification {
+    NSWindow* w = [notification object];
+    NSSize s = [[w contentView] frame].size;
+    self.width = (uint32_t)s.width;
+    self.height = (uint32_t)s.height;
+    if (self.owner) self.owner->pushResize(self.width, self.height);
+}
+- (void)windowDidExitFullScreen:(NSNotification*)notification {
+    NSWindow* w = [notification object];
+    NSSize s = [[w contentView] frame].size;
+    self.width = (uint32_t)s.width;
+    self.height = (uint32_t)s.height;
+    if (self.owner) self.owner->pushResize(self.width, self.height);
+}
 - (void)windowDidResize:(NSNotification*)notification {
     NSWindow* w = [notification object];
     NSSize s = [[w contentView] frame].size;
@@ -32,10 +46,12 @@ class CocoaWindow;
 
 class CocoaWindow final : public IWindow {
 public:
-    CocoaWindow(uint32_t width, uint32_t height, const char* title) {
+    CocoaWindow(uint32_t width, uint32_t height, const char* title, uint32_t flags) {
         NSRect frame = NSMakeRect(0, 0, width, height);
-        NSUInteger style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                           NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable;
+        NSUInteger style = (flags & CT_WINDOW_FRAMELESS)
+            ? NSWindowStyleMaskBorderless
+            : (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+               NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable);
         window_ = [[NSWindow alloc] initWithContentRect:frame styleMask:style backing:NSBackingStoreBuffered defer:NO];
         if (!window_) { setLastError("NSWindow creation failed"); return; }
         delegate_ = [[CetusWindowDelegate alloc] init];
@@ -45,7 +61,9 @@ public:
         [window_ setDelegate:delegate_];
         [window_ setTitle:[NSString stringWithUTF8String:title ? title : "Cetus"]];
         [window_ center];
+        [window_ setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
         [window_ makeKeyAndOrderFront:nil];
+        if (flags & CT_WINDOW_FULLSCREEN) setFullscreen(true);
     }
 
     ~CocoaWindow() override {
@@ -111,6 +129,25 @@ public:
 
     bool shouldClose() const override { return delegate_.closed == YES; }
 
+    void setFrameless(bool frameless) override {
+        NSUInteger style = frameless
+            ? NSWindowStyleMaskBorderless
+            : (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+               NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable);
+        [window_ setStyleMask:style];
+    }
+    bool frameless() const override {
+        return ([window_ styleMask] & NSWindowStyleMaskBorderless) != 0 ||
+               ([window_ styleMask] & NSWindowStyleMaskTitled) == 0;
+    }
+    void setFullscreen(bool fullscreen) override {
+        if (fullscreen() == fullscreen) return;
+        [window_ toggleFullScreen:nil];
+    }
+    bool fullscreen() const override {
+        return ([window_ styleMask] & NSWindowStyleMaskFullScreen) != 0;
+    }
+
 private:
     NSWindow* window_ = nil;
     CetusWindowDelegate* delegate_ = nil;
@@ -119,7 +156,7 @@ private:
 
 } // namespace
 
-IWindow* createPlatformWindow(uint32_t width, uint32_t height, const char* title) {
+IWindow* createPlatformWindow(uint32_t width, uint32_t height, const char* title, uint32_t flags) {
     @autoreleasepool {
         if (![NSApp isRunning]) {
             [NSApplication sharedApplication];
@@ -127,7 +164,7 @@ IWindow* createPlatformWindow(uint32_t width, uint32_t height, const char* title
             [NSApp finishLaunching];
         }
     }
-    auto* w = new CocoaWindow(width, height, title);
+    auto* w = new CocoaWindow(width, height, title, flags);
     if (!w->nativeHandle()) { delete w; return nullptr; }
     return w;
 }

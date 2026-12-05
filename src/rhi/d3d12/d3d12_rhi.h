@@ -92,6 +92,43 @@ public:
     ComPtr<ID3D12PipelineState> pipelineState;
 };
 
+class D3D12Swapchain;
+class D3D12RenderTarget final : public IRenderTarget, public ITexture {
+public:
+    D3D12RenderTarget(D3D12Device* dev, D3D12Swapchain* swapchain, uint32_t width, uint32_t height)
+        : dev(dev), swapchain(swapchain), texWidth(width), texHeight(height) {}
+    ~D3D12RenderTarget() override;
+    CtResult init();
+
+    CtResult beginPass(float r, float g, float b, float a) override;
+    void bindPipeline(IPipeline* pipeline) override;
+    void bindTexture(ITexture* texture) override;
+    void draw(uint32_t vertexCount, uint32_t instanceCount) override;
+    CtResult drawVertices(const void* vertices, size_t dataSize, uint32_t vertexCount) override;
+    void endPass() override;
+    void getSize(uint32_t& width, uint32_t& height) const override;
+    ITexture* texture() override { return this; }
+
+    CtResult update(const void* pixels, uint32_t width, uint32_t height) override { return CT_ERR_NOT_SUPPORTED; }
+    uint32_t width() const override { return texWidth; }
+    uint32_t height() const override { return texHeight; }
+
+    D3D12Device* dev;
+    D3D12Swapchain* swapchain;
+    ComPtr<ID3D12Resource> resource;
+    ComPtr<ID3D12Resource> vertex;
+    ComPtr<ID3D12DescriptorHeap> srvHeap;
+    ComPtr<ID3D12DescriptorHeap> rtvHeap;
+    void* vertexMapped = nullptr;
+    size_t vertexCapacity = 0;
+    DXGI_FORMAT format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    D3D12Pipeline* currentPipeline = nullptr;
+    uint32_t texWidth = 0;
+    uint32_t texHeight = 0;
+    D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    bool rendering = false;
+};
+
 class D3D12Swapchain final : public ISwapchain {
 public:
     D3D12Swapchain(D3D12Device* dev, IWindowRHI* window) : dev(dev), window(window) {}
@@ -143,6 +180,7 @@ public:
     CtResult createPipeline(ISwapchain* swapchain, IShader* shader, IPipeline** out) override;
     CtResult createTexture(uint32_t width, uint32_t height,
                            const void* pixels, ITexture** out) override;
+    CtResult createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, IRenderTarget** out) override;
     CtResult createBuffer(size_t size, const void* data, IBuffer** out) override;
     void waitIdle() override;
 

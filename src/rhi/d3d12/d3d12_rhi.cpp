@@ -242,6 +242,16 @@ void D3D12Device::waitIdle() {
     }
 }
 
+CtResult D3D12Device::createRenderTarget(ISwapchain* swapchain, uint32_t width, uint32_t height, IRenderTarget** out) {
+    if (!swapchain || !out || width == 0 || height == 0) return CT_ERR_INVALID_ARGUMENT;
+    *out = nullptr;
+    auto* target = new D3D12RenderTarget(this, static_cast<D3D12Swapchain*>(swapchain), width, height);
+    CtResult r = target->init();
+    if (r != CT_OK) { delete target; return r; }
+    *out = target;
+    return CT_OK;
+}
+
 CtResult D3D12Device::createBuffer(size_t size, const void* data, IBuffer** out) {
     if (!out || size == 0) return CT_ERR_INVALID_ARGUMENT;
     *out = nullptr;
@@ -424,6 +434,177 @@ CtResult D3D12Texture::update(const void* pixels, uint32_t width, uint32_t heigh
     return CT_OK;
 }
 
+// ---------------- D3D12RenderTarget ----------------
+
+CtResult D3D12RenderTarget::init() {
+    format = swapchain->format;
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    heap.CreationNodeMask = 1;
+    heap.VisibleNodeMask = 1;
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = texWidth;
+    desc.Height = texHeight;
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels = 1;
+    desc.Format = format;
+    desc.SampleDesc.Count = 1;
+    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    D3D12_CLEAR_VALUE clear{};
+    clear.Format = format;
+    clear.Color[3] = 1.0f;
+    CtResult r = hrCheck(dev->device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+        &desc, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &clear, IID_ID3D12Resource,
+        reinterpret_cast<void**>(resource.addressOf())), "CreateCommittedResource (render target)");
+    if (r != CT_OK) return r;
+
+    D3D12_DESCRIPTOR_HEAP_DESC srvHeapDesc{};
+    srvHeapDesc.NumDescriptors = 1;
+    srvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    srvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    r = hrCheck(dev->device->CreateDescriptorHeap(&srvHeapDesc, IID_ID3D12DescriptorHeap,
+        reinterpret_cast<void**>(srvHeap.addressOf())), "CreateDescriptorHeap (render target SRV)");
+    if (r != CT_OK) return r;
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = format;
+    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2D.MipLevels = 1;
+    dev->device->CreateShaderResourceView(resource.get(), &srv, srvHeap->GetCPUDescriptorHandleForHeapStart());
+
+    D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc{};
+    rtvHeapDesc.NumDescriptors = 1;
+    rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    r = hrCheck(dev->device->CreateDescriptorHeap(&rtvHeapDesc, IID_ID3D12DescriptorHeap,
+        reinterpret_cast<void**>(rtvHeap.addressOf())), "CreateDescriptorHeap (render target RTV)");
+    if (r != CT_OK) return r;
+    dev->device->CreateRenderTargetView(resource.get(), nullptr, rtvHeap->GetCPUDescriptorHandleForHeapStart());
+    state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    return CT_OK;
+}
+
+D3D12RenderTarget::~D3D12RenderTarget() {
+    if (vertexMapped && vertex) vertex->Unmap(0, nullptr);
+    dev->waitIdle();
+}
+
+CtResult D3D12RenderTarget::beginPass(float r, float g, float b, float a) {
+    if (!swapchain->recording || !swapchain->commandList) return CT_ERR_BACKEND;
+    auto* commandList = swapchain->commandList.get();
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = resource.get();
+    barrier.Transition.StateBefore = state;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    if (state != D3D12_RESOURCE_STATE_RENDER_TARGET) commandList->ResourceBarrier(1, &barrier);
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    const float clearColor[4] = { r, g, b, a };
+    commandList->ClearRenderTargetView(rtv, clearColor, 0, nullptr);
+    D3D12_VIEWPORT vp{ 0.f, 0.f, static_cast<float>(texWidth), static_cast<float>(texHeight), 0.f, 1.f };
+    D3D12_RECT sc{ 0, 0, static_cast<LONG>(texWidth), static_cast<LONG>(texHeight) };
+    commandList->RSSetViewports(1, &vp);
+    commandList->RSSetScissorRects(1, &sc);
+    currentPipeline = nullptr;
+    rendering = true;
+    state = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    return CT_OK;
+}
+
+void D3D12RenderTarget::bindPipeline(IPipeline* pipeline) {
+    currentPipeline = static_cast<D3D12Pipeline*>(pipeline);
+    auto* commandList = swapchain->commandList.get();
+    if (currentPipeline && commandList) {
+        commandList->SetGraphicsRootSignature(currentPipeline->rootSignature.get());
+        commandList->SetPipelineState(currentPipeline->pipelineState.get());
+    }
+}
+
+void D3D12RenderTarget::bindTexture(ITexture* texture) {
+    auto* commandList = swapchain->commandList.get();
+    if (!commandList) return;
+    ID3D12DescriptorHeap* heap = nullptr;
+    D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+    if (auto* tex = dynamic_cast<D3D12Texture*>(texture)) {
+        heap = tex->srvHeap.get(); gpu = tex->srvHeap->GetGPUDescriptorHandleForHeapStart();
+    } else if (auto* target = dynamic_cast<D3D12RenderTarget*>(texture)) {
+        heap = target->srvHeap.get(); gpu = target->srvHeap->GetGPUDescriptorHandleForHeapStart();
+    }
+    if (!heap) return;
+    ID3D12DescriptorHeap* heaps[] = { heap };
+    commandList->SetDescriptorHeaps(1, heaps);
+    commandList->SetGraphicsRootDescriptorTable(0, gpu);
+}
+
+void D3D12RenderTarget::draw(uint32_t vertexCount, uint32_t instanceCount) {
+    auto* commandList = swapchain->commandList.get();
+    if (currentPipeline && commandList) {
+        commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        commandList->DrawInstanced(vertexCount, instanceCount, 0, 0);
+    }
+}
+
+CtResult D3D12RenderTarget::drawVertices(const void* data, size_t size, uint32_t count) {
+    if (!data || count == 0) return CT_OK;
+    auto* commandList = swapchain->commandList.get();
+    if (!commandList) return CT_ERR_BACKEND;
+    if (size > vertexCapacity) {
+        if (vertexMapped && vertex) vertex->Unmap(0, nullptr);
+        vertex = ComPtr<ID3D12Resource>();
+        vertexMapped = nullptr;
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+        heap.CreationNodeMask = 1;
+        heap.VisibleNodeMask = 1;
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = size;
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_UNKNOWN;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        CtResult r = hrCheck(dev->device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+            &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_ID3D12Resource,
+            reinterpret_cast<void**>(vertex.addressOf())), "CreateCommittedResource (render target vertex)");
+        if (r != CT_OK) return r;
+        D3D12_RANGE range{ 0, 0 };
+        r = hrCheck(vertex->Map(0, &range, &vertexMapped), "Map render target vertex");
+        if (r != CT_OK) return r;
+        vertexCapacity = size;
+    }
+    std::memcpy(vertexMapped, data, size);
+    D3D12_VERTEX_BUFFER_VIEW view{};
+    view.BufferLocation = vertex->GetGPUVirtualAddress();
+    view.SizeInBytes = static_cast<UINT>(size);
+    view.StrideInBytes = sizeof(CtVertex);
+    commandList->IASetVertexBuffers(0, 1, &view);
+    draw(count, 1);
+    return CT_OK;
+}
+
+void D3D12RenderTarget::endPass() {
+    if (!rendering || !swapchain->commandList) return;
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = resource.get();
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    swapchain->commandList->ResourceBarrier(1, &barrier);
+    rendering = false;
+    state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    currentPipeline = nullptr;
+}
+
+void D3D12RenderTarget::getSize(uint32_t& width, uint32_t& height) const {
+    width = texWidth; height = texHeight;
+}
+
 // ---------------- D3D12Swapchain ----------------
 
 CtResult D3D12Swapchain::init() {
@@ -565,12 +746,18 @@ void D3D12Swapchain::bindPipeline(IPipeline* pipeline) {
 }
 
 void D3D12Swapchain::bindTexture(ITexture* texture) {
-    auto* tex = static_cast<D3D12Texture*>(texture);
-    if (!tex || !commandList) return;
-    ID3D12DescriptorHeap* heaps[] = { tex->srvHeap.get() };
+    if (!commandList) return;
+    ID3D12DescriptorHeap* heap = nullptr;
+    D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+    if (auto* tex = dynamic_cast<D3D12Texture*>(texture)) {
+        heap = tex->srvHeap.get(); gpu = tex->srvHeap->GetGPUDescriptorHandleForHeapStart();
+    } else if (auto* target = dynamic_cast<D3D12RenderTarget*>(texture)) {
+        heap = target->srvHeap.get(); gpu = target->srvHeap->GetGPUDescriptorHandleForHeapStart();
+    }
+    if (!heap) return;
+    ID3D12DescriptorHeap* heaps[] = { heap };
     commandList->SetDescriptorHeaps(1, heaps);
-    commandList->SetGraphicsRootDescriptorTable(0,
-        tex->srvHeap->GetGPUDescriptorHandleForHeapStart());
+    commandList->SetGraphicsRootDescriptorTable(0, gpu);
 }
 
 void D3D12Swapchain::setScissor(bool enable, float x, float y, float w, float h) {
