@@ -305,8 +305,8 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/Cetus.pc
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig
 )
 install(FILES LICENSE COPYING.LESSER NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cetus)
-install(DIRECTORY third_party/freetype/docs DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cetus/freetype
-        FILES_MATCHING PATTERN "LICENSE.TXT" PATTERN "FTL.TXT" PATTERN "GPLv2.TXT")
+install(FILES third_party/freetype/LICENSE.TXT third_party/freetype/FTL.TXT third_party/freetype/GPLv2.TXT
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cetus/freetype)
 install(FILES assets/cetus-logo-light.svg assets/cetus-logo-dark.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/cetus)
 
 message(STATUS "Cetus ${PROJECT_VERSION} | Vulkan=${CETUS_HAS_VULKAN} D3D12=${CETUS_HAS_D3D12} Metal=${CETUS_HAS_METAL} OpenGL=${CETUS_HAS_OPENGL}")

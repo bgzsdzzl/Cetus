@@ -10,7 +10,7 @@ This means that *you* must choose  *one* of the two licenses described
 below, then obey all its terms and conditions when using FreeType 2 in
 any of your projects or products.
 
-  - The FreeType License,  found in the file  `docs/FTL.TXT`, which is
+  - The FreeType License,  found in the file  `FTL.TXT`, which is
     similar to the  original BSD license *with*  an advertising clause
     that forces  you to explicitly  cite the FreeType project  in your
     product's  documentation.  All  details are  in the  license file.
@@ -21,7 +21,7 @@ any of your projects or products.
     License version 3, but not version 2.
 
   - The   GNU   General   Public   License   version   2,   found   in
-    `docs/GPLv2.TXT`  (any  later  version  can  be  used  also),  for
+    `GPLv2.TXT`  (any  later  version  can  be  used  also),  for
     programs  which  already  use  the  GPL.  Note  that  the  FTL  is
     incompatible with GPLv2 due to its advertisement clause.
 
