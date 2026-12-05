@@ -55,6 +55,13 @@ struct Widget {
     int currentTab = 0;
     bool horizontal = true;
     float handleSize = 6.0f;
+    CtTexture viewportTexture = nullptr;
+    std::string placeholder;
+    uint32_t maxLength = UINT32_MAX;
+    uint32_t cursor = 0;
+    uint32_t selectionAnchor = 0;
+    bool readOnly = false;
+    bool password = false;
 };
 
 struct Context {

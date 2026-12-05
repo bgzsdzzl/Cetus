@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 
 namespace cetus::ui {
@@ -407,7 +408,10 @@ void renderTree(const Widget& widget, std::vector<CtVertex>& out,
         }
     }
 
+    const bool editable = widget.type == CT_WIDGET_TEXTBOX || widget.type == CT_WIDGET_TEXTAREA;
     std::string displayText = widget.text;
+    if (editable && displayText.empty() && !widget.placeholder.empty()) displayText = widget.placeholder;
+    else if (editable && widget.password && !displayText.empty()) displayText.assign(displayText.size(), '*');
     if (widget.type == CT_WIDGET_COMBO && widget.selectedIndex >= 0 &&
         widget.selectedIndex < static_cast<int>(widget.items.size())) {
         displayText = widget.items[static_cast<size_t>(widget.selectedIndex)];
@@ -420,7 +424,7 @@ void renderTree(const Widget& widget, std::vector<CtVertex>& out,
                       textR, textG, textB, textA,
                       viewWidth, viewHeight, false,
                       widget.w - 12.0f, font->pixelHeight * 1.3f,
-                      widget.textAlign, widget.textWrap, out);
+                      widget.textAlign, widget.textWrap || widget.type == CT_WIDGET_TEXTAREA, out);
         if (widget.type == CT_WIDGET_COMBO && widget.expanded && widget.context->font) {
             const CtFontImpl* font = widget.context->font;
             const float itemHeight = font->pixelHeight * 1.4f;
@@ -708,20 +712,27 @@ void ct_ui_process_events(CtUiContext context) {
         } else if (event.type == CT_EVENT_TEXT_INPUT) {
             target = &ctx.root;
             for (auto* widget : ctx.widgets) {
-                if (widget->focused && widget->type == CT_WIDGET_TEXTBOX) { target = widget; break; }
+                if (widget->focused && (widget->type == CT_WIDGET_TEXTBOX || widget->type == CT_WIDGET_TEXTAREA)) { target = widget; break; }
             }
-            if (target != &ctx.root && event.key >= 32 && event.key < 127) {
-                target->text.push_back(static_cast<char>(event.key));
+            if (target != &ctx.root && !target->readOnly && event.key >= 32 && event.key < 127 &&
+                target->text.size() < target->maxLength) {
+                target->cursor = std::min<uint32_t>(target->cursor, static_cast<uint32_t>(target->text.size()));
+                target->text.insert(target->text.begin() + target->cursor, static_cast<char>(event.key));
+                ++target->cursor;
                 ct_object_emit(target->object, CT_SIGNAL_TEXT_CHANGED);
             }
         } else if (event.type == CT_EVENT_KEY_DOWN) {
             target = &ctx.root;
             for (auto* widget : ctx.widgets) {
-                if (widget->focused && widget->type == CT_WIDGET_TEXTBOX) { target = widget; break; }
+                if (widget->focused && (widget->type == CT_WIDGET_TEXTBOX || widget->type == CT_WIDGET_TEXTAREA)) { target = widget; break; }
             }
-            if (target != &ctx.root && event.key == 8 && !target->text.empty()) {
-                target->text.pop_back();
-                ct_object_emit(target->object, CT_SIGNAL_TEXT_CHANGED);
+            if (target != &ctx.root && !target->readOnly && event.key == 8 && !target->text.empty() && target->cursor > 0) {
+                target->cursor = std::min<uint32_t>(target->cursor, static_cast<uint32_t>(target->text.size()));
+                if (target->cursor > 0) {
+                    target->text.erase(target->text.begin() + target->cursor - 1);
+                    --target->cursor;
+                    ct_object_emit(target->object, CT_SIGNAL_TEXT_CHANGED);
+                }
             }
         } else {
             target = &ctx.root;
@@ -777,6 +788,31 @@ CtResult ct_ui_render(CtUiContext context, CtSwapchain swapchain, CtPipeline pip
                 ct_bind_texture(swapchain, texture);
                 ct_draw_vertices(swapchain, pipeline, vertices.data(),
                                  static_cast<uint32_t>(vertices.size()));
+            }
+            if (widget.type == CT_WIDGET_VIEWPORT_3D && widget.viewportTexture) {
+                const float pad = std::max(0.0f, widget.padding);
+                const float vx = widget.x + pad;
+                const float vy = widget.y + pad;
+                const float vw = std::max(0.0f, widget.w - pad * 2.0f);
+                const float vh = std::max(0.0f, widget.h - pad * 2.0f);
+                if (vw > 0.0f && vh > 0.0f) {
+                    const float x0 = (vx / viewW) * 2.0f - 1.0f;
+                    const float x1 = ((vx + vw) / viewW) * 2.0f - 1.0f;
+                    const float y0 = 1.0f - (vy / viewH) * 2.0f;
+                    const float y1 = 1.0f - ((vy + vh) / viewH) * 2.0f;
+                    const CtVertex viewport[6] = {
+                        { x0, y0, 1.f, 1.f, 1.f, 1.f, 0.f, 0.f },
+                        { x1, y0, 1.f, 1.f, 1.f, 1.f, 1.f, 0.f },
+                        { x1, y1, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f },
+                        { x0, y0, 1.f, 1.f, 1.f, 1.f, 0.f, 0.f },
+                        { x1, y1, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f },
+                        { x0, y1, 1.f, 1.f, 1.f, 1.f, 0.f, 1.f },
+                    };
+                    ct_set_scissor(swapchain, vx, vy, vw, vh);
+                    ct_bind_texture(swapchain, widget.viewportTexture);
+                    ct_draw_vertices(swapchain, pipeline, viewport, 6);
+                    ct_clear_scissor(swapchain);
+                }
             }
         }
 
@@ -979,7 +1015,133 @@ void ct_textbox_set_text(CtWidget widget, const char* text) {
     auto* w = widgetPtr(widget);
     if (!w) return;
     w->text = text ? text : "";
+    if (w->text.size() > w->maxLength) w->text.resize(w->maxLength);
+    w->cursor = std::min<uint32_t>(w->cursor, static_cast<uint32_t>(w->text.size()));
     ct_object_set_property(widget, "text", w->text.c_str());
+    ct_object_emit(widget, CT_SIGNAL_TEXT_CHANGED);
+}
+
+void ct_textbox_set_read_only(CtWidget widget, int read_only) {
+    auto* w = widgetPtr(widget);
+    if (w) w->readOnly = read_only != 0;
+}
+
+int ct_textbox_read_only(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    return w && w->readOnly ? 1 : 0;
+}
+
+void ct_textbox_set_placeholder(CtWidget widget, const char* text) {
+    auto* w = widgetPtr(widget);
+    if (w) w->placeholder = text ? text : "";
+}
+
+const char* ct_textbox_placeholder(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    return w ? w->placeholder.c_str() : nullptr;
+}
+
+void ct_textbox_set_max_length(CtWidget widget, uint32_t max_length) {
+    auto* w = widgetPtr(widget);
+    if (!w) return;
+    w->maxLength = max_length;
+    if (w->text.size() > max_length) w->text.resize(max_length);
+    w->cursor = std::min<uint32_t>(w->cursor, static_cast<uint32_t>(w->text.size()));
+}
+
+uint32_t ct_textbox_max_length(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    return w ? w->maxLength : 0;
+}
+
+void ct_textbox_set_password(CtWidget widget, int password) {
+    auto* w = widgetPtr(widget);
+    if (w) w->password = password != 0;
+}
+
+int ct_textbox_password(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    return w && w->password ? 1 : 0;
+}
+
+void ct_textbox_set_cursor(CtWidget widget, uint32_t cursor) {
+    auto* w = widgetPtr(widget);
+    if (w) w->cursor = std::min<uint32_t>(cursor, static_cast<uint32_t>(w->text.size()));
+}
+
+uint32_t ct_textbox_cursor(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    return w ? w->cursor : 0;
+}
+
+void ct_textbox_set_selection(CtWidget widget, uint32_t start, uint32_t end) {
+    auto* w = widgetPtr(widget);
+    if (!w) return;
+    const uint32_t length = static_cast<uint32_t>(w->text.size());
+    start = std::min(start, length);
+    end = std::min(end, length);
+    w->selectionAnchor = start;
+    w->cursor = end;
+}
+
+uint32_t ct_textbox_selection_start(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    if (!w) return 0;
+    return std::min(w->selectionAnchor, w->cursor);
+}
+
+uint32_t ct_textbox_selection_end(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    if (!w) return 0;
+    return std::max(w->selectionAnchor, w->cursor);
+}
+
+void ct_textbox_select_all(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    if (!w) return;
+    w->selectionAnchor = 0;
+    w->cursor = static_cast<uint32_t>(w->text.size());
+}
+
+void ct_textbox_copy(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    CtApplication app = ct_app_instance();
+    if (!w || !app || w->text.empty()) return;
+    const uint32_t start = std::min(w->selectionAnchor, w->cursor);
+    const uint32_t end = std::max(w->selectionAnchor, w->cursor);
+    if (start == end) return;
+    ct_app_set_clipboard(app, w->text.substr(start, end - start).c_str());
+}
+
+void ct_textbox_cut(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    if (!w || w->readOnly) return;
+    ct_textbox_copy(widget);
+    const uint32_t start = std::min(w->selectionAnchor, w->cursor);
+    const uint32_t end = std::max(w->selectionAnchor, w->cursor);
+    if (start != end) {
+        w->text.erase(start, end - start);
+        w->cursor = start;
+        w->selectionAnchor = start;
+        ct_object_emit(widget, CT_SIGNAL_TEXT_CHANGED);
+    }
+}
+
+void ct_textbox_paste(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    CtApplication app = ct_app_instance();
+    if (!w || w->readOnly || !app) return;
+    const char* clipboard = ct_app_clipboard(app);
+    if (!clipboard || !*clipboard) return;
+    const uint32_t start = std::min(w->selectionAnchor, w->cursor);
+    const uint32_t end = std::max(w->selectionAnchor, w->cursor);
+    if (start != end) w->text.erase(start, end - start);
+    w->text.insert(start, clipboard);
+    w->cursor = start + static_cast<uint32_t>(std::strlen(clipboard));
+    w->selectionAnchor = w->cursor;
+    if (w->text.size() > w->maxLength) w->text.resize(w->maxLength);
+    w->cursor = std::min<uint32_t>(w->cursor, static_cast<uint32_t>(w->text.size()));
+    w->selectionAnchor = w->cursor;
     ct_object_emit(widget, CT_SIGNAL_TEXT_CHANGED);
 }
 
@@ -1101,6 +1263,23 @@ void ct_splitter_set_position(CtWidget widget, float position) {
 float ct_splitter_position(CtWidget widget) {
     auto* w = widgetPtr(widget);
     return w && w->type == CT_WIDGET_SPLITTER ? w->value : 0.0f;
+}
+
+void ct_viewport3d_set_texture(CtWidget widget, CtTexture texture) {
+    auto* w = widgetPtr(widget);
+    if (!w || w->type != CT_WIDGET_VIEWPORT_3D) return;
+    w->viewportTexture = texture;
+}
+
+void ct_viewport3d_set_render_target(CtWidget widget, CtRenderTarget target) {
+    auto* w = widgetPtr(widget);
+    if (!w || w->type != CT_WIDGET_VIEWPORT_3D) return;
+    w->viewportTexture = target ? ct_render_target_texture(target) : nullptr;
+}
+
+CtTexture ct_viewport3d_texture(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    return w && w->type == CT_WIDGET_VIEWPORT_3D ? w->viewportTexture : nullptr;
 }
 
 void ct_table_view_set_delegate(CtWidget view, CtDelegate delegate) {

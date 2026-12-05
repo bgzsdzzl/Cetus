@@ -50,7 +50,9 @@ typedef enum CtWidgetType {
     CT_WIDGET_PUSH_BUTTON = 11,
     CT_WIDGET_RADIO_BUTTON = 12,
     CT_WIDGET_TAB_WIDGET = 13,
-    CT_WIDGET_SPLITTER = 14
+    CT_WIDGET_SPLITTER = 14,
+    CT_WIDGET_VIEWPORT_3D = 15,
+    CT_WIDGET_TEXTAREA = 16
 } CtWidgetType;
 
 typedef enum CtTextAlign {
@@ -113,6 +115,23 @@ CT_API float ct_slider_value(CtWidget widget);
 CT_API void  ct_slider_set_value(CtWidget widget, float value);
 CT_API const char* ct_textbox_text(CtWidget widget);
 CT_API void  ct_textbox_set_text(CtWidget widget, const char* text);
+CT_API void  ct_textbox_set_read_only(CtWidget widget, int read_only);
+CT_API int   ct_textbox_read_only(CtWidget widget);
+CT_API void  ct_textbox_set_placeholder(CtWidget widget, const char* text);
+CT_API const char* ct_textbox_placeholder(CtWidget widget);
+CT_API void  ct_textbox_set_max_length(CtWidget widget, uint32_t max_length);
+CT_API uint32_t ct_textbox_max_length(CtWidget widget);
+CT_API void  ct_textbox_set_password(CtWidget widget, int password);
+CT_API int   ct_textbox_password(CtWidget widget);
+CT_API void  ct_textbox_set_cursor(CtWidget widget, uint32_t cursor);
+CT_API uint32_t ct_textbox_cursor(CtWidget widget);
+CT_API void  ct_textbox_set_selection(CtWidget widget, uint32_t start, uint32_t end);
+CT_API uint32_t ct_textbox_selection_start(CtWidget widget);
+CT_API uint32_t ct_textbox_selection_end(CtWidget widget);
+CT_API void  ct_textbox_select_all(CtWidget widget);
+CT_API void  ct_textbox_copy(CtWidget widget);
+CT_API void  ct_textbox_cut(CtWidget widget);
+CT_API void  ct_textbox_paste(CtWidget widget);
 CT_API float ct_scroll_offset(CtWidget widget);
 CT_API void  ct_scroll_set_offset(CtWidget widget, float offset);
 
@@ -148,6 +167,11 @@ CT_API void ct_splitter_set_horizontal(CtWidget widget, int horizontal);
 CT_API void ct_splitter_set_handle_size(CtWidget widget, float size);
 CT_API void ct_splitter_set_position(CtWidget widget, float position);
 CT_API float ct_splitter_position(CtWidget widget);
+
+/* 3D viewport embedding: app renders a scene into CtRenderTarget/CtTexture, widget displays it. */
+CT_API void     ct_viewport3d_set_texture(CtWidget widget, CtTexture texture);
+CT_API void     ct_viewport3d_set_render_target(CtWidget widget, CtRenderTarget target);
+CT_API CtTexture ct_viewport3d_texture(CtWidget widget);
 
 #ifdef __cplusplus
 } /* extern "C" */
