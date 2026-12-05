@@ -1,0 +1,140 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1.6.0
+        with:
+          vulkan_version: 1.4.321.0
+          install_runtime: true
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config \
+            libx11-dev libwayland-dev wayland-protocols libvulkan-dev \
+            libegl1-mesa-dev libgl1-mesa-dev mesa-vulkan-drivers xvfb
+
+      - name: Version
+        run: echo "CETUS_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Configure & build (Release)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCETUS_VERSION="$CETUS_VERSION" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          cmake --build build
+
+      - name: Test
+        run: |
+          unset WAYLAND_DISPLAY
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build --output-on-failure
+
+      - name: Install & package
+        run: |
+          cmake --install build
+          cp CLA.md install/share/licenses/cetus/
+          tar -czf "cetus-$CETUS_VERSION-linux-x64.tar.gz" -C install .
+
+      - name: Rust crate
+        run: |
+          sed -i "s/^version = .*/version = \"$CETUS_VERSION\"/" bindings/rust/Cargo.toml
+          cd bindings/rust
+          cargo package --allow-dirty --no-verify
+          cp target/package/cetus-*.crate "$GITHUB_WORKSPACE/"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: |
+            cetus-*.tar.gz
+            cetus-*.crate
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1.6.0
+        with:
+          vulkan_version: 1.4.321.0
+          install_runtime: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          "CETUS_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Configure & build (Release)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCETUS_VERSION="$env:CETUS_VERSION" `
+            -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          cmake --build build --config Release
+
+      - name: Test
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install, NuGet pack & zip
+        shell: pwsh
+        env:
+          CETUS_PREFIX: ${{ github.workspace }}/install
+        run: |
+          cmake --install build --config Release
+          dotnet pack bindings/csharp/Cetus.Bindings.csproj -c Release `
+            -p:Version="$env:CETUS_VERSION" -p:PackageVersion="$env:CETUS_VERSION" -o nupkg
+          Compress-Archive -Path install/* -DestinationPath "cetus-$env:CETUS_VERSION-windows-x64.zip"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: |
+            cetus-*.zip
+            nupkg/*.nupkg
+
+  release:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.crate
+            dist/*.nupkg
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true

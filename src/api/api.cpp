@@ -81,9 +81,13 @@ void ct_shutdown(void) {
     cetus::logMessage(CT_LOG_INFO, "Cetus shutdown");
 }
 
-uint32_t ct_version(void) { return 0x00010001u; }
+uint32_t ct_version(void) {
+    return ((CETUS_VERSION_MAJOR & 0xFFu) << 16) |
+           ((CETUS_VERSION_MINOR & 0xFFu) << 8) |
+           (CETUS_VERSION_PATCH & 0xFFu);
+}
 
-const char* ct_version_string(void) { return "0.1.1"; }
+const char* ct_version_string(void) { return CETUS_VERSION_STRING; }
 
 CtResult ct_instance_create(CtBackend backend, CtInstance* out_instance) {
     return ct_instance_create_with_opengl_version(backend, CT_OPENGL_AUTO, out_instance);
