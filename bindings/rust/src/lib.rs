@@ -164,6 +164,35 @@ pub struct Vertex {
     pub v: f32,
 }
 
+/* ---- animation (Cetus `animation.h`) ---- */
+#[repr(C)]
+pub struct CtAnimationImpl { _p: [u8; 0] }
+pub type CtAnimation = *mut CtAnimationImpl;
+
+#[repr(u32)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Easing {
+    Linear = 0,
+    EaseInQuad = 1,
+    EaseOutQuad = 2,
+    EaseInOutQuad = 3,
+    EaseInCubic = 4,
+    EaseOutCubic = 5,
+    EaseInOutCubic = 6,
+    EaseInSine = 7,
+    EaseOutSine = 8,
+    EaseInOutSine = 9,
+    EaseInExpo = 10,
+    EaseOutExpo = 11,
+    EaseOutBack = 12,
+    EaseOutElastic = 13,
+    EaseOutBounce = 14,
+    Spring = 15,
+}
+pub const CT_EASING_COUNT: u32 = 16;
+
+pub type CtAnimationCallback = extern "C" fn(CtAnimation, c_float, *mut c_void);
+
 extern "C" {
     pub fn ct_initialize() -> CtResult;
     pub fn ct_shutdown();
@@ -339,6 +368,31 @@ extern "C" {
     pub fn ct_end_post_process(swapchain: CtSwapchain) -> CtResult;
     pub fn ct_end_render_pass(swapchain: CtSwapchain);
     pub fn ct_end_frame(swapchain: CtSwapchain, vsync: c_int) -> CtResult;
+
+    /* ---- animation ---- */
+    pub fn ct_easing_eval(easing: Easing, t: c_float) -> c_float;
+    pub fn ct_animation_create(from: c_float, to: c_float, durationMs: c_uint, easing: Easing,
+                               callback: Option<CtAnimationCallback>, user: *mut c_void) -> CtAnimation;
+    pub fn ct_animation_destroy(anim: CtAnimation);
+    pub fn ct_animation_set_callback(anim: CtAnimation, callback: Option<CtAnimationCallback>, user: *mut c_void);
+    pub fn ct_animation_set_range(anim: CtAnimation, from: c_float, to: c_float);
+    pub fn ct_animation_set_duration(anim: CtAnimation, durationMs: c_uint);
+    pub fn ct_animation_set_easing(anim: CtAnimation, easing: Easing);
+    pub fn ct_animation_set_loop(anim: CtAnimation, loop_: c_int);
+    pub fn ct_animation_set_pingpong(anim: CtAnimation, pingpong: c_int);
+    pub fn ct_animation_start(anim: CtAnimation);
+    pub fn ct_animation_stop(anim: CtAnimation);
+    pub fn ct_animation_reset(anim: CtAnimation);
+    pub fn ct_animation_is_running(anim: CtAnimation) -> c_int;
+    pub fn ct_animation_tick(anim: CtAnimation, dtMs: c_uint) -> c_int;
+    pub fn ct_animation_value(anim: CtAnimation) -> c_float;
+    pub fn ct_animation_progress(anim: CtAnimation) -> c_float;
+    pub fn ct_animation_elapsed(anim: CtAnimation) -> c_uint;
+    pub fn ct_animation_update_all(dtMs: c_uint);
+    pub fn ct_animation_count() -> c_uint;
+    pub fn ct_animation_slider(widget: CtObject, to: c_float, durationMs: c_uint, easing: Easing) -> CtAnimation;
+    pub fn ct_animation_progress_bar(widget: CtObject, to: c_float, durationMs: c_uint, easing: Easing) -> CtAnimation;
+    pub fn ct_animation_scroll(widget: CtObject, to: c_float, durationMs: c_uint, easing: Easing) -> CtAnimation;
 }
 
 #[derive(Debug)]

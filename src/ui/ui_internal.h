@@ -14,7 +14,7 @@ namespace cetus::ui {
 struct Widget {
     CtObject object = nullptr;
     std::string name;
-    class Context* context = nullptr;
+    struct Context* context = nullptr;
     Widget* parent = nullptr;
     std::vector<Widget*> children;
 

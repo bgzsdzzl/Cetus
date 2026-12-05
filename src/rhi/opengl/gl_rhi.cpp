@@ -95,15 +95,15 @@ void setupAttributes(Functions& fn, size_t stride) {
     const bool is3D = stride == sizeof(CtVertex3D);
     fn.glEnableVertexAttribArray(0);
     fn.glVertexAttribPointer(0, is3D ? 3 : 2, GL_FLOAT, GL_FALSE,
-                             static_cast<GLsizei>(stride), reinterpret_cast<const GLvoid*>(0));
+                             static_cast<GLsizei>(stride), nullptr);
     fn.glEnableVertexAttribArray(1);
     fn.glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE,
                              static_cast<GLsizei>(stride),
-                             reinterpret_cast<const GLvoid*>(is3D ? 12 : 8));
+                             reinterpret_cast<const GLvoid*>(static_cast<uintptr_t>(is3D ? 12 : 8)));
     fn.glEnableVertexAttribArray(2);
     fn.glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE,
                              static_cast<GLsizei>(stride),
-                             reinterpret_cast<const GLvoid*>(is3D ? 28 : 24));
+                             reinterpret_cast<const GLvoid*>(static_cast<uintptr_t>(is3D ? 28 : 24)));
 }
 
 } // namespace

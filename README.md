@@ -39,8 +39,9 @@ ct_window_destroy(window);
 
 ### Features
 
-- **Three modern RHI backends** — Vulkan (volk), D3D12 at feature level 12.1,
-  and Metal; HLSL compiled to DXIL and SPIR-V with DXC, SPIRV-Cross for MSL.
+- **Four RHI backends** — Vulkan (volk), D3D12 at feature level 12.1, Metal,
+  and supplementary OpenGL 4.6/3.3; HLSL compiled to DXIL and SPIR-V with DXC,
+  SPIRV-Cross for MSL.
 - **Four platforms** — Win32, X11, Wayland (xdg-shell) and Cocoa.
 - **One ABI, three languages** — C and C++ headers, a safe Rust crate and a
   C# NuGet package all call the same `ct_*` entry points.

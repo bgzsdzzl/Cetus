@@ -14,6 +14,7 @@ are header-only.
 | `meta.h` | Runtime class/property/signal reflection |
 | `font.h` | Font loading (`ct_font_load`, `ct_font_supports`) |
 | `render3d.h` | `CtCamera`, `CtMesh`, `CtVertex3D` and software projection helper |
+| `animation.h` | `CtAnimation` tween engine + `CtEasing` curves; drive any float, `ct_animation_update_all` from frame callback |
 | `cetus.hpp` | C++ RAII wrappers |
 
 ## Custom-drawn windows

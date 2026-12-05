@@ -22,6 +22,18 @@ public enum Signal : uint
     Toggled = 4, CurrentIndexChanged = 5, Resized = 6, Closed = 7, Timeout = 8
 }
 
+public enum CtEasing : uint
+{
+    Linear = 0, EaseInQuad = 1, EaseOutQuad = 2, EaseInOutQuad = 3,
+    EaseInCubic = 4, EaseOutCubic = 5, EaseInOutCubic = 6,
+    EaseInSine = 7, EaseOutSine = 8, EaseInOutSine = 9,
+    EaseInExpo = 10, EaseOutExpo = 11, EaseOutBack = 12,
+    EaseOutElastic = 13, EaseOutBounce = 14, Spring = 15
+}
+
+[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+public delegate void CtAnimationCallback(IntPtr anim, float value, IntPtr user);
+
 [StructLayout(LayoutKind.Sequential)]
 public struct WindowDesc
 {
@@ -230,6 +242,30 @@ public static class Native
     {
         if (result != 0) throw new CetusException(LastError());
     }
+
+    /* ---- animation ---- */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern float ct_easing_eval(CtEasing easing, float t);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_animation_create(float from, float to, uint durationMs, CtEasing easing, CtAnimationCallback? callback, IntPtr user);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_destroy(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_set_callback(IntPtr anim, CtAnimationCallback? callback, IntPtr user);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_set_range(IntPtr anim, float from, float to);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_set_duration(IntPtr anim, uint durationMs);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_set_easing(IntPtr anim, CtEasing easing);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_set_loop(IntPtr anim, int loop);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_set_pingpong(IntPtr anim, int pingpong);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_start(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_stop(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_reset(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int ct_animation_is_running(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int ct_animation_tick(IntPtr anim, uint dtMs);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern float ct_animation_value(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern float ct_animation_progress(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_animation_elapsed(IntPtr anim);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_animation_update_all(uint dtMs);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_animation_count();
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_animation_slider(IntPtr widget, float to, uint durationMs, CtEasing easing);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_animation_progress_bar(IntPtr widget, float to, uint durationMs, CtEasing easing);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr ct_animation_scroll(IntPtr widget, float to, uint durationMs, CtEasing easing);
 }
 
 public static class CetusLibrary
@@ -630,3 +666,54 @@ public sealed class Pipeline : IDisposable
     public IntPtr Handle => _handle;
     public void Dispose() { if (_handle != IntPtr.Zero) { Native.ct_pipeline_destroy(_handle); _handle = IntPtr.Zero; } }
 }
+
+
+public sealed class CtAnimation : IDisposable
+{
+    private IntPtr _handle;
+    private CtAnimationCallback? _callback; // keep delegate alive
+    public IntPtr Handle => _handle;
+
+    public CtAnimation(float from, float to, uint durationMs, CtEasing easing, CtAnimationCallback? callback = null, IntPtr user = default)
+    {
+        _callback = callback;
+        _handle = Native.ct_animation_create(from, to, durationMs, easing, _callback, user);
+        if (_handle == IntPtr.Zero) throw new CetusException("ct_animation_create failed");
+    }
+
+    private CtAnimation(IntPtr handle) { _handle = handle; }
+
+    public static float Eval(CtEasing easing, float t) => Native.ct_easing_eval(easing, t);
+
+    public static CtAnimation Slider(IntPtr widget, float to, uint durationMs, CtEasing easing)
+        => new CtAnimation(Native.ct_animation_slider(widget, to, durationMs, easing));
+    public static CtAnimation ProgressBar(IntPtr widget, float to, uint durationMs, CtEasing easing)
+        => new CtAnimation(Native.ct_animation_progress_bar(widget, to, durationMs, easing));
+    public static CtAnimation Scroll(IntPtr widget, float to, uint durationMs, CtEasing easing)
+        => new CtAnimation(Native.ct_animation_scroll(widget, to, durationMs, easing));
+
+    public void Start() => Native.ct_animation_start(_handle);
+    public void Stop() => Native.ct_animation_stop(_handle);
+    public void Reset() => Native.ct_animation_reset(_handle);
+    public bool IsRunning => Native.ct_animation_is_running(_handle) != 0;
+    public bool Tick(uint dtMs) => Native.ct_animation_tick(_handle, dtMs) != 0;
+    public float Value => Native.ct_animation_value(_handle);
+    public float Progress => Native.ct_animation_progress(_handle);
+    public uint ElapsedMs => Native.ct_animation_elapsed(_handle);
+    public bool Loop { set => Native.ct_animation_set_loop(_handle, value ? 1 : 0); }
+    public bool PingPong { set => Native.ct_animation_set_pingpong(_handle, value ? 1 : 0); }
+    public CtEasing Easing { set => Native.ct_animation_set_easing(_handle, value); }
+    public uint DurationMs { set => Native.ct_animation_set_duration(_handle, value); }
+    public void SetRange(float from, float to) => Native.ct_animation_set_range(_handle, from, to);
+    public void SetCallback(CtAnimationCallback? callback, IntPtr user = default) { _callback = callback; Native.ct_animation_set_callback(_handle, _callback, user); }
+
+    public static void UpdateAll(uint dtMs) => Native.ct_animation_update_all(dtMs);
+    public static uint Count => Native.ct_animation_count();
+
+    public void Dispose()
+    {
+        if (_handle != IntPtr.Zero) { Native.ct_animation_destroy(_handle); _handle = IntPtr.Zero; }
+        _callback = null;
+    }
+}
+

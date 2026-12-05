@@ -27,6 +27,7 @@ option(CETUS_BUILD_OPENGL "Enable OpenGL RHI backend (supplementary)" ON)
 option(CETUS_BUILD_EXAMPLES "Build examples" ON)
 option(CETUS_BUILD_BINDINGS "Build Rust/C# bindings" ON)
 option(CETUS_BUILD_TESTS "Build tests" ON)
+option(CETUS_WERROR "Treat warnings as errors on the cetus target" OFF)
 
 include(GNUInstallDirs)
 include(cmake/CetusShaders.cmake)
@@ -41,6 +42,9 @@ set(CETUS_SOURCES
   src/core/meta.cpp
   src/core/style.cpp
   src/core/render3d.cpp
+  src/core/framegraph.cpp
+  src/core/pipelinecache.cpp
+  src/core/animation.cpp
   src/api/api.cpp
   src/rhi/rhi_factory.cpp
   src/ui/ui.cpp
@@ -113,15 +117,13 @@ endif()
 # ---- OpenGL (supplementary; never displaces Vulkan/D3D12/Metal) ----
 if(CETUS_BUILD_OPENGL AND NOT APPLE)
   if(WIN32)
-    find_library(CETUS_OPENGL_LIBRARY opengl32)
-    if(CETUS_OPENGL_LIBRARY)
-      list(APPEND CETUS_SOURCES
-        src/rhi/opengl/gl_loader.cpp
-        src/rhi/opengl/gl_context.cpp
-        src/rhi/opengl/gl_rhi.cpp)
-      list(APPEND CETUS_PRIVATE_LIBS ${CETUS_OPENGL_LIBRARY})
-      set(CETUS_HAS_OPENGL 1)
-    endif()
+    # opengl32 is a system library shipped with every Windows SDK; link it directly.
+    list(APPEND CETUS_SOURCES
+      src/rhi/opengl/gl_loader.cpp
+      src/rhi/opengl/gl_context.cpp
+      src/rhi/opengl/gl_rhi.cpp)
+    list(APPEND CETUS_PRIVATE_LIBS opengl32)
+    set(CETUS_HAS_OPENGL 1)
   else()
     find_library(CETUS_EGL_LIBRARY EGL)
     find_path(CETUS_EGL_INCLUDE_DIR EGL/egl.h)
@@ -180,6 +182,15 @@ if(WIN32)
   target_compile_definitions(cetus PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
+# ---- warning hygiene (own target only; bundled third-party stays untouched) ----
+if(CETUS_WERROR)
+  if(MSVC)
+    target_compile_options(cetus PRIVATE /WX)
+  else()
+    target_compile_options(cetus PRIVATE -Werror)
+  endif()
+endif()
+
 # ---- FreeType (bundled, for multi-format font loading) ----
 set(FT_DISABLE_ZLIB TRUE CACHE BOOL "" FORCE)
 set(FT_DISABLE_BZIP2 TRUE CACHE BOOL "" FORCE)
@@ -232,6 +243,10 @@ if(CETUS_BUILD_TESTS)
   add_executable(cetus_test_app tests/test_app.cpp)
   target_link_libraries(cetus_test_app PRIVATE cetus::cetus)
   add_test(NAME cetus_app COMMAND cetus_test_app)
+
+  add_executable(cetus_test_animation tests/test_animation.cpp)
+  target_link_libraries(cetus_test_animation PRIVATE cetus::cetus)
+  add_test(NAME cetus_animation COMMAND cetus_test_animation)
 
   add_executable(cetus_test_model tests/test_model.cpp)
   target_link_libraries(cetus_test_model PRIVATE cetus::cetus)

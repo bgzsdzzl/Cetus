@@ -217,7 +217,12 @@ static float advanceOf(CtFontImpl* font, uint32_t codepoint) {
 CtFontImpl* fontCreate(CtDevice device, const char* path, float pixelSize) {
     if (!device || !path) return nullptr;
 
-    FILE* file = std::fopen(path, "rb");
+    FILE* file = nullptr;
+#if defined(_MSC_VER)
+    if (fopen_s(&file, path, "rb") != 0) file = nullptr;
+#else
+    file = std::fopen(path, "rb");
+#endif
     if (!file) { cetus::setLastError("cannot open font file"); return nullptr; }
     std::fseek(file, 0, SEEK_END);
     const long size = std::ftell(file);
