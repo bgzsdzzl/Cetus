@@ -212,6 +212,10 @@ if(CETUS_BUILD_TESTS)
   target_link_libraries(cetus_test_window PRIVATE cetus::cetus)
   add_test(NAME cetus_window COMMAND cetus_test_window)
 
+  add_executable(cetus_test_splitter tests/test_splitter.cpp)
+  target_link_libraries(cetus_test_splitter PRIVATE cetus::cetus)
+  add_test(NAME cetus_splitter COMMAND cetus_test_splitter)
+
   add_executable(cetus_test_render_target tests/test_render_target.cpp)
   target_link_libraries(cetus_test_render_target PRIVATE cetus::cetus)
   target_include_directories(cetus_test_render_target PRIVATE ${CMAKE_BINARY_DIR}/generated)

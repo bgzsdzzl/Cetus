@@ -146,6 +146,8 @@ CT_API int  ct_tab_widget_current_index(CtWidget widget);
 CT_API void ct_tab_widget_set_current_index(CtWidget widget, int index);
 CT_API void ct_splitter_set_horizontal(CtWidget widget, int horizontal);
 CT_API void ct_splitter_set_handle_size(CtWidget widget, float size);
+CT_API void ct_splitter_set_position(CtWidget widget, float position);
+CT_API float ct_splitter_position(CtWidget widget);
 
 #ifdef __cplusplus
 } /* extern "C" */

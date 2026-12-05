@@ -76,6 +76,29 @@ void arrange(Widget& widget, float x, float y, float width, float height) {
     widget.w = width;
     widget.h = height;
 
+    if (widget.type == CT_WIDGET_SPLITTER) {
+        const size_t count = widget.children.size();
+        if (count >= 2) {
+            const float handle = std::max(1.0f, widget.handleSize);
+            const float total = widget.horizontal ? height : width;
+            const float available = std::max(0.0f, total - handle);
+            const float split = std::max(0.0f, std::min(1.0f, widget.value));
+            const float firstSize = available * split;
+            auto* first = widget.children[0];
+            auto* second = widget.children[1];
+            if (widget.horizontal) {
+                arrange(*first, x, y, width, firstSize);
+                arrange(*second, x, y + firstSize + handle, width, available - firstSize);
+            } else {
+                arrange(*first, x, y, firstSize, height);
+                arrange(*second, x + firstSize + handle, y, available - firstSize, height);
+            }
+        } else {
+            for (auto* child : widget.children) arrange(*child, child->x, child->y, child->w, child->h);
+        }
+        return;
+    }
+
     if (widget.layoutMode == CT_LAYOUT_NONE) {
         for (auto* child : widget.children) {
             arrange(*child, child->x, child->y, child->w, child->h);
@@ -248,11 +271,12 @@ void renderTree(const Widget& widget, std::vector<CtVertex>& out,
         }
     } else if (widget.type == CT_WIDGET_SPLITTER) {
         const float thickness = widget.handleSize;
+        const float split = std::max(0.0f, std::min(1.0f, widget.value));
         if (widget.horizontal) {
-            pushRect(out, widget.x, widget.y + widget.h * 0.5f - thickness * 0.5f,
+            pushRect(out, widget.x, widget.y + split * std::max(0.0f, widget.h - thickness),
                      widget.w, thickness, viewWidth, viewHeight, 0.35f, 0.40f, 0.50f, 1.0f);
         } else {
-            pushRect(out, widget.x + widget.w * 0.5f - thickness * 0.5f,
+            pushRect(out, widget.x + split * std::max(0.0f, widget.w - thickness),
                      widget.y, thickness, widget.h, viewWidth, viewHeight,
                      0.35f, 0.40f, 0.50f, 1.0f);
         }
@@ -445,6 +469,16 @@ void updateSlider(Widget& widget, float px) {
     widget.value = std::max(0.0f, std::min(1.0f, (px - widget.x) / widget.w));
 }
 
+void updateSplitter(Widget& widget, float px, float py) {
+    const float handle = std::max(1.0f, widget.handleSize);
+    const float total = widget.horizontal ? widget.h : widget.w;
+    const float available = std::max(1.0f, total - handle);
+    const float offset = widget.horizontal
+        ? (py - widget.y - handle * 0.5f)
+        : (px - widget.x - handle * 0.5f);
+    widget.value = std::max(0.0f, std::min(1.0f, offset / available));
+}
+
 } // namespace
 
 } // namespace cetus::ui
@@ -557,6 +591,11 @@ void ct_ui_process_events(CtUiContext context) {
                 ct_object_emit(ctx.pressedTarget->object, CT_SIGNAL_VALUE_CHANGED);
                 target = ctx.pressedTarget;
             }
+            if (ctx.pressedTarget && ctx.pressedTarget->type == CT_WIDGET_SPLITTER) {
+                cetus::ui::updateSplitter(*ctx.pressedTarget, event.x, event.y);
+                ct_object_emit(ctx.pressedTarget->object, CT_SIGNAL_VALUE_CHANGED);
+                target = ctx.pressedTarget;
+            }
         } else if (event.type == CT_EVENT_MOUSE_DOWN) {
             target = cetus::ui::hitTest(ctx.root, event.x, event.y);
             ctx.pressedTarget = target;
@@ -565,6 +604,10 @@ void ct_ui_process_events(CtUiContext context) {
                 cetus::ui::clearFocus(ctx, target);
                 if (target->type == CT_WIDGET_SLIDER) {
                     cetus::ui::updateSlider(*target, event.x);
+                    ct_object_emit(target->object, CT_SIGNAL_VALUE_CHANGED);
+                }
+                if (target->type == CT_WIDGET_SPLITTER) {
+                    cetus::ui::updateSplitter(*target, event.x, event.y);
                     ct_object_emit(target->object, CT_SIGNAL_VALUE_CHANGED);
                 }
                 if (target->type == CT_WIDGET_CHECKBOX) {
@@ -904,7 +947,9 @@ int ct_widget_is_focused(CtWidget widget) {
 
 void ct_widget_set_type(CtWidget widget, CtWidgetType type) {
     auto* w = widgetPtr(widget);
-    if (w) w->type = type;
+    if (!w) return;
+    if (type == CT_WIDGET_SPLITTER && w->type != CT_WIDGET_SPLITTER) w->value = 0.5f;
+    w->type = type;
 }
 
 CtWidgetType ct_widget_type(CtWidget widget) {
@@ -1044,6 +1089,18 @@ void ct_splitter_set_horizontal(CtWidget widget, int horizontal) {
 void ct_splitter_set_handle_size(CtWidget widget, float size) {
     auto* w = widgetPtr(widget);
     if (w) w->handleSize = std::max(1.0f, size);
+}
+
+void ct_splitter_set_position(CtWidget widget, float position) {
+    auto* w = widgetPtr(widget);
+    if (!w || w->type != CT_WIDGET_SPLITTER) return;
+    w->value = std::max(0.0f, std::min(1.0f, position));
+    ct_object_emit(widget, CT_SIGNAL_VALUE_CHANGED);
+}
+
+float ct_splitter_position(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    return w && w->type == CT_WIDGET_SPLITTER ? w->value : 0.0f;
 }
 
 void ct_table_view_set_delegate(CtWidget view, CtDelegate delegate) {

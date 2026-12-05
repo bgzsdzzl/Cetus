@@ -94,7 +94,7 @@ dispatched with hit testing and hover/pressed state. Rectangles and glyphs share
 vertex buffer; UV `(0,0)` marks untextured rectangles.
 
 Widget types: panel, slider, textbox, scroll, checkbox, progress, combo, list view,
-table view, tree view.
+table view, tree view, splitter.
 
 ## Model/view
 
