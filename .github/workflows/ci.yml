@@ -24,14 +24,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build pkg-config \
             libx11-dev libwayland-dev wayland-protocols libvulkan-dev \
-            mesa-vulkan-drivers xvfb
+            libegl1-mesa-dev libgl1-mesa-dev mesa-vulkan-drivers xvfb
       - name: Configure & build (Release)
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=$PWD/install
           cmake --build build
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          unset WAYLAND_DISPLAY
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build --output-on-failure
       - name: Install
         run: cmake --install build
       - name: External CMake consumer
