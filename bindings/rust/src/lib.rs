@@ -16,6 +16,7 @@ pub enum Backend {
     Vulkan = 1,
     D3D12 = 2,
     Metal = 3,
+    OpenGL = 4,
 }
 
 #[repr(u32)]

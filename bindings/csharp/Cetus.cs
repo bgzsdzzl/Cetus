@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Cetus;
 
-public enum Backend : uint { Auto = 0, Vulkan = 1, D3D12 = 2, Metal = 3 }
+public enum Backend : uint { Auto = 0, Vulkan = 1, D3D12 = 2, Metal = 3, OpenGL = 4 }
 public enum ShaderFormat : uint { Spv = 0, Dxil = 1 }
 public enum PostProcessEffect : uint { Grayscale = 0, Invert = 1, Sepia = 2, Tonemap = 3 }
 

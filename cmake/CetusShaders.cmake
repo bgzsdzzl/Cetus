@@ -52,6 +52,30 @@ function(cetus_compile_shaders target)
     endforeach()
   endforeach()
 
+  # OpenGL companion shaders are plain GLSL and loaded by the optional GL backend.
+  set(CETUS_OGL_SHADERS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/opengl)
+  set(CETUS_OGL_OUTPUT "${CETUS_SHADER_OUTPUT}/opengl")
+  file(MAKE_DIRECTORY "${CETUS_OGL_OUTPUT}")
+  file(COPY "${CETUS_OGL_SHADERS}/" DESTINATION "${CETUS_OGL_OUTPUT}")
+  set(oglHeader "#pragma once\n#ifndef CETUS_OGL_SHADER_DIR_A\n#define CETUS_OGL_SHADER_DIR_A \"share/cetus/shaders/opengl\"\n#endif\n")
+  foreach(name "triangle" "textured" "mesh3d" "post_gray" "post_invert" "post_sepia" "post_tonemap")
+    string(TOUPPER "${name}" name_upper)
+    foreach(stage "vert" "frag")
+      string(TOUPPER "${stage}" stage_upper)
+      string(APPEND oglHeader "#define CETUS_OGL_${name_upper}_${stage_upper}_A \"${CETUS_SHADER_OUTPUT_CMAKE}/opengl/${name}.${stage}\"\n")
+    endforeach()
+  endforeach()
+  file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/generated/cetus/opengl_shader_paths.h" CONTENT "${oglHeader}")
+  set(oglInstallHeader "#pragma once\n#ifndef CETUS_OGL_SHADER_DIR_A\n#define CETUS_OGL_SHADER_DIR_A \"share/cetus/shaders/opengl\"\n#endif\n")
+  foreach(name "triangle" "textured" "mesh3d" "post_gray" "post_invert" "post_sepia" "post_tonemap")
+    string(TOUPPER "${name}" name_upper)
+    foreach(stage "vert" "frag")
+      string(TOUPPER "${stage}" stage_upper)
+      string(APPEND oglInstallHeader "#define CETUS_OGL_${name_upper}_${stage_upper}_A CETUS_OGL_SHADER_DIR_A \"/${name}.${stage}\"\n")
+    endforeach()
+  endforeach()
+  file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/generated/install/cetus/opengl_shader_paths.h" CONTENT "${oglInstallHeader}")
+
   add_custom_target(cetus_shader_target DEPENDS ${stamps})
   add_dependencies(${target} cetus_shader_target)
 
@@ -72,7 +96,9 @@ function(cetus_compile_shaders target)
     endforeach()
   endforeach()
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/generated/install/cetus/shader_paths.h" CONTENT "${installHeader}")
-  install(FILES "${CMAKE_BINARY_DIR}/generated/install/cetus/shader_paths.h"
+  install(FILES
+            "${CMAKE_BINARY_DIR}/generated/install/cetus/shader_paths.h"
+            "${CMAKE_BINARY_DIR}/generated/install/cetus/opengl_shader_paths.h"
           DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cetus")
   install(DIRECTORY "${CETUS_SHADER_OUTPUT}/" DESTINATION "share/cetus/shaders"
           FILES_MATCHING PATTERN "*.spv" PATTERN "*.dxil")

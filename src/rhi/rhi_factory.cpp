@@ -32,6 +32,10 @@ CtResult createDevice(CtBackend backend, IDevice** out) {
     case CT_BACKEND_METAL:
         return createMetalDevice(out);
 #endif
+#if defined(CETUS_HAS_OPENGL) && CETUS_HAS_OPENGL
+    case CT_BACKEND_OPENGL:
+        return createGLDevice(out);
+#endif
     default:
         setLastError("requested RHI backend is not available in this build");
         return CT_ERR_NOT_SUPPORTED;

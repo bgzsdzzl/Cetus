@@ -42,7 +42,8 @@ typedef enum CtBackend {
     CT_BACKEND_VULKAN = 1,
     CT_BACKEND_D3D12  = 2,
     CT_BACKEND_METAL  = 3,
-    CT_BACKEND_COUNT  = 4
+    CT_BACKEND_OPENGL = 4,
+    CT_BACKEND_COUNT  = 5
 } CtBackend;
 
 typedef enum CtShaderFormat {

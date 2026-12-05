@@ -99,6 +99,10 @@ using d3d12::createD3D12Device;
 namespace metal { CtResult createMetalDevice(IDevice** out); }
 using metal::createMetalDevice;
 #endif
+#if defined(CETUS_HAS_OPENGL) && CETUS_HAS_OPENGL
+namespace gl { CtResult createGLDevice(IDevice** out); }
+using gl::createGLDevice;
+#endif
 
 CtResult createDevice(CtBackend backend, IDevice** out);
 

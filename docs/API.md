@@ -85,6 +85,11 @@ HLSL compiles to DXIL for D3D12 and SPIR-V for Vulkan; Metal converts SPIR-V to 
 at shader creation. SPIR-V vertex shaders define `CETUS_VULKAN_FLIP_Y` to match D3D12's
 NDC orientation.
 
+OpenGL is available as a **supplementary** backend (`CT_BACKEND_OPENGL`) when EGL
+(Linux) or WGL (Windows) is present. It uses plain GLSL companion shaders under
+`shaders/opengl/` and never changes the Vulkan/D3D12/Metal paths. `CT_BACKEND_AUTO`
+still prefers the modern APIs.
+
 ## Object model
 
 Every widget, model, delegate and timer is a `CtObject`:

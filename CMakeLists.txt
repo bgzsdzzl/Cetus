@@ -16,11 +16,13 @@ endif()
 set(CETUS_HAS_VULKAN 0)
 set(CETUS_HAS_D3D12 0)
 set(CETUS_HAS_METAL 0)
+set(CETUS_HAS_OPENGL 0)
 
 option(CETUS_BUILD_SHARED "Build Cetus as a shared library" ON)
 option(CETUS_BUILD_VULKAN "Enable Vulkan RHI backend" ON)
 option(CETUS_BUILD_D3D12 "Enable D3D12 RHI backend" ON)
 option(CETUS_BUILD_METAL "Enable Metal RHI backend" OFF)
+option(CETUS_BUILD_OPENGL "Enable OpenGL RHI backend (supplementary)" ON)
 option(CETUS_BUILD_EXAMPLES "Build examples" ON)
 option(CETUS_BUILD_BINDINGS "Build Rust/C# bindings" ON)
 option(CETUS_BUILD_TESTS "Build tests" ON)
@@ -107,7 +109,39 @@ if(CETUS_BUILD_METAL AND APPLE)
   set(CETUS_HAS_METAL 1)
 endif()
 
-if(NOT CETUS_HAS_VULKAN AND NOT CETUS_HAS_D3D12 AND NOT CETUS_HAS_METAL)
+# ---- OpenGL (supplementary; never displaces Vulkan/D3D12/Metal) ----
+if(CETUS_BUILD_OPENGL AND NOT APPLE)
+  if(WIN32)
+    find_library(CETUS_OPENGL_LIBRARY opengl32)
+    if(CETUS_OPENGL_LIBRARY)
+      list(APPEND CETUS_SOURCES
+        src/rhi/opengl/gl_loader.cpp
+        src/rhi/opengl/gl_context.cpp
+        src/rhi/opengl/gl_rhi.cpp)
+      list(APPEND CETUS_PRIVATE_LIBS ${CETUS_OPENGL_LIBRARY})
+      set(CETUS_HAS_OPENGL 1)
+    endif()
+  else()
+    find_library(CETUS_EGL_LIBRARY EGL)
+    find_path(CETUS_EGL_INCLUDE_DIR EGL/egl.h)
+    find_library(CETUS_GLX_LIBRARY GL)
+    find_path(CETUS_GLX_INCLUDE_DIR GL/glx.h)
+    if(CETUS_EGL_LIBRARY AND CETUS_EGL_INCLUDE_DIR AND CETUS_GLX_LIBRARY AND CETUS_GLX_INCLUDE_DIR)
+      list(APPEND CETUS_SOURCES
+        src/rhi/opengl/gl_loader.cpp
+        src/rhi/opengl/gl_context.cpp
+        src/rhi/opengl/gl_rhi.cpp)
+      list(APPEND CETUS_PRIVATE_INCLUDES ${CETUS_EGL_INCLUDE_DIR} ${CETUS_GLX_INCLUDE_DIR})
+      list(APPEND CETUS_PRIVATE_LIBS ${CETUS_EGL_LIBRARY} ${CETUS_GLX_LIBRARY})
+      set(CETUS_HAS_OPENGL 1)
+    endif()
+  endif()
+  if(NOT CETUS_HAS_OPENGL)
+    message(STATUS "Cetus: OpenGL backend disabled (EGL/opengl32 not found)")
+  endif()
+endif()
+
+if(NOT CETUS_HAS_VULKAN AND NOT CETUS_HAS_D3D12 AND NOT CETUS_HAS_METAL AND NOT CETUS_HAS_OPENGL)
   message(FATAL_ERROR "Cetus: at least one RHI backend must be available")
 endif()
 
@@ -135,6 +169,7 @@ target_compile_definitions(cetus PRIVATE
   CETUS_HAS_VULKAN=$<BOOL:${CETUS_HAS_VULKAN}>
   CETUS_HAS_D3D12=$<BOOL:${CETUS_HAS_D3D12}>
   CETUS_HAS_METAL=$<BOOL:${CETUS_HAS_METAL}>
+  CETUS_HAS_OPENGL=$<BOOL:${CETUS_HAS_OPENGL}>
 )
 if(WIN32)
   target_compile_definitions(cetus PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -217,6 +252,11 @@ if(CETUS_BUILD_TESTS)
   target_link_libraries(cetus_test_splitter PRIVATE cetus::cetus)
   add_test(NAME cetus_splitter COMMAND cetus_test_splitter)
 
+  add_executable(cetus_test_opengl tests/test_opengl.cpp)
+  target_link_libraries(cetus_test_opengl PRIVATE cetus::cetus)
+  target_include_directories(cetus_test_opengl PRIVATE ${CMAKE_BINARY_DIR}/generated)
+  add_test(NAME cetus_opengl COMMAND cetus_test_opengl)
+
   add_executable(cetus_test_render3d tests/test_render3d.cpp)
   target_link_libraries(cetus_test_render3d PRIVATE cetus::cetus)
   target_include_directories(cetus_test_render3d PRIVATE ${CMAKE_BINARY_DIR}/generated)
@@ -264,4 +304,4 @@ install(DIRECTORY third_party/freetype/docs DESTINATION ${CMAKE_INSTALL_DATADIR}
         FILES_MATCHING PATTERN "LICENSE.TXT" PATTERN "FTL.TXT" PATTERN "GPLv2.TXT")
 install(FILES assets/cetus-logo-light.svg assets/cetus-logo-dark.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/cetus)
 
-message(STATUS "Cetus ${PROJECT_VERSION} | Vulkan=${CETUS_HAS_VULKAN} D3D12=${CETUS_HAS_D3D12} Metal=${CETUS_HAS_METAL}")
+message(STATUS "Cetus ${PROJECT_VERSION} | Vulkan=${CETUS_HAS_VULKAN} D3D12=${CETUS_HAS_D3D12} Metal=${CETUS_HAS_METAL} OpenGL=${CETUS_HAS_OPENGL}")

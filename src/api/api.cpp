@@ -3,6 +3,7 @@
 #include "platform/window.h"
 #include "rhi/rhi.h"
 #include <cetus/shader_paths.h>
+#include <cetus/opengl_shader_paths.h>
 
 #include <cstring>
 #include <fstream>
@@ -123,6 +124,9 @@ int ct_backend_available(CtBackend backend) {
 #endif
 #if defined(CETUS_HAS_METAL) && CETUS_HAS_METAL
     if (backend == CT_BACKEND_METAL || backend == CT_BACKEND_AUTO) return 1;
+#endif
+#if defined(CETUS_HAS_OPENGL) && CETUS_HAS_OPENGL
+    if (backend == CT_BACKEND_OPENGL) return 1;
 #endif
     return 0;
 }
@@ -435,25 +439,27 @@ CtResult ct_post_process_builtin(CtDevice device, CtSwapchain swapchain,
                                   CtRenderTarget source, CtPostProcessEffect effect) {
     if (invalid(!device || !device->device || !swapchain || !swapchain->swapchain ||
                 !source || !source->target)) return CT_ERR_INVALID_ARGUMENT;
-    const bool dxil = device->device->backend() == CT_BACKEND_D3D12;
+    const CtBackend backend = device->device->backend();
+    const bool dxil = backend == CT_BACKEND_D3D12;
+    const bool gl = backend == CT_BACKEND_OPENGL;
     const char* vsPath = nullptr;
     const char* fsPath = nullptr;
     switch (effect) {
     case CT_POST_PROCESS_GRAYSCALE:
-        vsPath = dxil ? CETUS_POST_GRAY_VS_DXIL_A : CETUS_POST_GRAY_VS_SPV_A;
-        fsPath = dxil ? CETUS_POST_GRAY_FS_DXIL_A : CETUS_POST_GRAY_FS_SPV_A;
+        vsPath = gl ? CETUS_OGL_POST_GRAY_VERT_A : (dxil ? CETUS_POST_GRAY_VS_DXIL_A : CETUS_POST_GRAY_VS_SPV_A);
+        fsPath = gl ? CETUS_OGL_POST_GRAY_FRAG_A : (dxil ? CETUS_POST_GRAY_FS_DXIL_A : CETUS_POST_GRAY_FS_SPV_A);
         break;
     case CT_POST_PROCESS_INVERT:
-        vsPath = dxil ? CETUS_POST_INVERT_VS_DXIL_A : CETUS_POST_INVERT_VS_SPV_A;
-        fsPath = dxil ? CETUS_POST_INVERT_FS_DXIL_A : CETUS_POST_INVERT_FS_SPV_A;
+        vsPath = gl ? CETUS_OGL_POST_INVERT_VERT_A : (dxil ? CETUS_POST_INVERT_VS_DXIL_A : CETUS_POST_INVERT_VS_SPV_A);
+        fsPath = gl ? CETUS_OGL_POST_INVERT_FRAG_A : (dxil ? CETUS_POST_INVERT_FS_DXIL_A : CETUS_POST_INVERT_FS_SPV_A);
         break;
     case CT_POST_PROCESS_SEPIA:
-        vsPath = dxil ? CETUS_POST_SEPIA_VS_DXIL_A : CETUS_POST_SEPIA_VS_SPV_A;
-        fsPath = dxil ? CETUS_POST_SEPIA_FS_DXIL_A : CETUS_POST_SEPIA_FS_SPV_A;
+        vsPath = gl ? CETUS_OGL_POST_SEPIA_VERT_A : (dxil ? CETUS_POST_SEPIA_VS_DXIL_A : CETUS_POST_SEPIA_VS_SPV_A);
+        fsPath = gl ? CETUS_OGL_POST_SEPIA_FRAG_A : (dxil ? CETUS_POST_SEPIA_FS_DXIL_A : CETUS_POST_SEPIA_FS_SPV_A);
         break;
     case CT_POST_PROCESS_TONEMAP:
-        vsPath = dxil ? CETUS_POST_TONEMAP_VS_DXIL_A : CETUS_POST_TONEMAP_VS_SPV_A;
-        fsPath = dxil ? CETUS_POST_TONEMAP_FS_DXIL_A : CETUS_POST_TONEMAP_FS_SPV_A;
+        vsPath = gl ? CETUS_OGL_POST_TONEMAP_VERT_A : (dxil ? CETUS_POST_TONEMAP_VS_DXIL_A : CETUS_POST_TONEMAP_VS_SPV_A);
+        fsPath = gl ? CETUS_OGL_POST_TONEMAP_FRAG_A : (dxil ? CETUS_POST_TONEMAP_FS_DXIL_A : CETUS_POST_TONEMAP_FS_SPV_A);
         break;
     default:
         return CT_ERR_INVALID_ARGUMENT;

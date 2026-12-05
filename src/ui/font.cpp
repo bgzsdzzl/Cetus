@@ -134,7 +134,6 @@ static CtFontImpl::Glyph* glyphFor(CtFontImpl* font, uint32_t codepoint) {
         return glyphFor(font, '?');
     }
 
-    FT_Bitmap sdfBitmap{};
     float width = 0.0f, height = 0.0f, xoff = 0.0f, yoff = 0.0f, advance = font->scale * 8.0f;
     std::vector<unsigned char> sdf;
 
