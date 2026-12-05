@@ -18,22 +18,22 @@ static std::vector<char> readFile(const char* path) {
     } \
 } while (0)
 
-int main() {
-    if (ct_initialize() != CT_OK) return 0;
-    CtWindowDesc desc{ 32, 32, "OpenGL test" };
+static int run(uint32_t requested) {
+    CtWindowDesc desc{ 32, 32, "OpenGL version test" };
     CtWindow window = nullptr;
     CHECK(ct_window_create(&desc, &window));
     CtInstance instance = nullptr;
-    if (ct_instance_create(CT_BACKEND_OPENGL, &instance) != CT_OK) {
-        std::printf("OpenGL backend unavailable; skipped\n");
+    if (ct_instance_create_with_opengl_version(CT_BACKEND_OPENGL, requested, &instance) != CT_OK) {
+        std::printf("OpenGL unavailable; skipped\n");
         ct_window_destroy(window);
-        ct_shutdown();
         return 0;
     }
     CtDevice device = nullptr;
     CHECK(ct_device_create(instance, &device));
     CtSwapchain swapchain = nullptr;
     CHECK(ct_swapchain_create(device, window, &swapchain));
+    const uint32_t actual = ct_device_opengl_version(device);
+    if (actual < 33) { std::fprintf(stderr, "unexpected OpenGL version %u\n", actual); return 1; }
 
     auto vs = readFile(CETUS_OGL_TRIANGLE_VERT_A);
     auto fs = readFile(CETUS_OGL_TRIANGLE_FRAG_A);
@@ -70,12 +70,19 @@ int main() {
     ct_device_destroy(device);
     ct_instance_destroy(instance);
     ct_window_destroy(window);
-    ct_shutdown();
     if (!redVisible) {
-        std::fprintf(stderr, "OpenGL test failed: center RGBA=%u,%u,%u,%u\n",
-                     pixels[center], pixels[center + 1], pixels[center + 2], pixels[center + 3]);
+        std::fprintf(stderr, "OpenGL %u render failed: RGBA=%u,%u,%u,%u\n",
+                     actual, pixels[center], pixels[center + 1], pixels[center + 2], pixels[center + 3]);
         return 1;
     }
-    std::printf("OpenGL supplementary backend passed\n");
+    std::printf("OpenGL %u (requested %u) passed\n", actual, requested);
     return 0;
+}
+
+int main() {
+    if (ct_initialize() != CT_OK) return 0;
+    const int a = run(CT_OPENGL_33);
+    const int b = run(CT_OPENGL_46);
+    ct_shutdown();
+    return a ? a : b;
 }

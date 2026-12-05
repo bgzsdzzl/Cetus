@@ -13,6 +13,7 @@ public:
     ~GLDevice() override;
     CtResult init();
     CtBackend backend() const override { return CT_BACKEND_OPENGL; }
+    uint32_t apiVersion() const override;
     CtResult createSwapchain(IWindowRHI* window, ISwapchain** out) override;
     CtResult createShader(const void* vsCode, size_t vsSize,
                           const void* fsCode, size_t fsSize,
@@ -29,6 +30,7 @@ public:
 
     GLContext* context = nullptr;
     Functions fn;
+    uint32_t requestedVersion = CT_OPENGL_AUTO;
 };
 
 class GLShader final : public IShader {
@@ -130,6 +132,6 @@ public:
     GLPipeline* currentPipeline = nullptr;
 };
 
-CtResult createGLDevice(IDevice** out);
+CtResult createGLDevice(IDevice** out, uint32_t version);
 
 } // namespace cetus::gl

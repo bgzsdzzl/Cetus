@@ -14,6 +14,7 @@
 struct CtInstanceImpl {
     cetus::IDevice* device = nullptr;
     CtBackend backend = CT_BACKEND_AUTO;
+    uint32_t openglVersion = CT_OPENGL_AUTO;
 };
 
 struct CtDeviceImpl {
@@ -85,14 +86,27 @@ uint32_t ct_version(void) { return 0x00010001u; }
 const char* ct_version_string(void) { return "0.1.1"; }
 
 CtResult ct_instance_create(CtBackend backend, CtInstance* out_instance) {
+    return ct_instance_create_with_opengl_version(backend, CT_OPENGL_AUTO, out_instance);
+}
+
+CtResult ct_instance_create_with_opengl_version(CtBackend backend, uint32_t version, CtInstance* out_instance) {
     if (invalid(!out_instance)) return CT_ERR_INVALID_ARGUMENT;
     *out_instance = nullptr;
     auto* impl = new CtInstanceImpl();
-    CtResult r = cetus::createDevice(backend, &impl->device);
+    CtResult r = cetus::createDevice(backend, version, &impl->device);
     if (r != CT_OK) { delete impl; return r; }
     impl->backend = impl->device->backend();
+    impl->openglVersion = version;
     *out_instance = impl;
     return CT_OK;
+}
+
+uint32_t ct_opengl_version(CtInstance instance) {
+    return instance && instance->device ? instance->device->apiVersion() : 0;
+}
+
+uint32_t ct_device_opengl_version(CtDevice device) {
+    return device && device->device ? device->device->apiVersion() : 0;
 }
 
 void ct_instance_destroy(CtInstance instance) {
@@ -111,6 +125,7 @@ const char* ct_instance_backend_name(CtInstance instance) {
     case CT_BACKEND_VULKAN: return "Vulkan";
     case CT_BACKEND_D3D12:  return "D3D12";
     case CT_BACKEND_METAL:  return "Metal";
+    case CT_BACKEND_OPENGL: return "OpenGL";
     default:                return "Unknown";
     }
 }
@@ -192,7 +207,7 @@ CtResult ct_device_create(CtInstance instance, CtDevice* out_device) {
     if (invalid(!instance || !instance->device || !out_device)) return CT_ERR_INVALID_ARGUMENT;
     *out_device = nullptr;
     auto* impl = new CtDeviceImpl();
-    CtResult r = cetus::createDevice(instance->backend, &impl->device);
+    CtResult r = cetus::createDevice(instance->backend, instance->openglVersion, &impl->device);
     if (r != CT_OK) { delete impl; return r; }
     *out_device = impl;
     return CT_OK;

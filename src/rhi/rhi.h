@@ -72,6 +72,7 @@ class IDevice {
 public:
     virtual ~IDevice() = default;
     virtual CtBackend backend() const = 0;
+    virtual uint32_t apiVersion() const { return 0; }
     virtual CtResult createSwapchain(IWindowRHI* window, ISwapchain** out) = 0;
     virtual CtResult createShader(const void* vsCode, size_t vsSize,
                                   const void* fsCode, size_t fsSize,
@@ -100,10 +101,11 @@ namespace metal { CtResult createMetalDevice(IDevice** out); }
 using metal::createMetalDevice;
 #endif
 #if defined(CETUS_HAS_OPENGL) && CETUS_HAS_OPENGL
-namespace gl { CtResult createGLDevice(IDevice** out); }
+namespace gl { CtResult createGLDevice(IDevice** out, uint32_t version = 0); }
 using gl::createGLDevice;
 #endif
 
 CtResult createDevice(CtBackend backend, IDevice** out);
+CtResult createDevice(CtBackend backend, uint32_t config, IDevice** out);
 
 } // namespace cetus

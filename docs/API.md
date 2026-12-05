@@ -90,6 +90,12 @@ OpenGL is available as a **supplementary** backend (`CT_BACKEND_OPENGL`) when EG
 `shaders/opengl/` and never changes the Vulkan/D3D12/Metal paths. `CT_BACKEND_AUTO`
 still prefers the modern APIs.
 
+Two OpenGL context versions are supported side by side: `CT_OPENGL_33` (old GL)
+and `CT_OPENGL_46` (new GL). `ct_instance_create_with_opengl_version` requests one;
+`CT_OPENGL_AUTO` tries 4.6 then falls back to 3.3. Query the actual context with
+`ct_opengl_version(instance)` or `ct_device_opengl_version(device)`. The 3.3 GLSL
+shader set runs on both versions.
+
 ## Object model
 
 Every widget, model, delegate and timer is a `CtObject`:

@@ -112,6 +112,10 @@ CtResult GLDevice::init() {
     return CT_OK;
 }
 
+uint32_t GLDevice::apiVersion() const {
+    return context ? context->version() : 0;
+}
+
 GLDevice::~GLDevice() {
     delete context;
 }
@@ -120,7 +124,7 @@ CtResult GLDevice::createSwapchain(IWindowRHI* window, ISwapchain** out) {
     if (!window || !out) return CT_ERR_INVALID_ARGUMENT;
     *out = nullptr;
     if (!context) {
-        context = GLContext::create(window);
+        context = GLContext::create(window, requestedVersion);
         if (!context) return CT_ERR_BACKEND;
         fn = context->functions();
     }
@@ -448,10 +452,11 @@ CtResult GLRenderTarget::readPixels(void* pixels, size_t size) {
     return CT_OK;
 }
 
-CtResult createGLDevice(IDevice** out) {
+CtResult createGLDevice(IDevice** out, uint32_t version) {
     if (!out) return CT_ERR_INVALID_ARGUMENT;
     *out = nullptr;
     auto* dev = new GLDevice();
+    dev->requestedVersion = version ? version : CT_OPENGL_AUTO;
     CtResult r = dev->init();
     if (r != CT_OK) { delete dev; return r; }
     *out = dev;

@@ -4,6 +4,10 @@
 namespace cetus {
 
 CtResult createDevice(CtBackend backend, IDevice** out) {
+    return createDevice(backend, 0, out);
+}
+
+CtResult createDevice(CtBackend backend, uint32_t config, IDevice** out) {
     if (!out) return CT_ERR_INVALID_ARGUMENT;
     *out = nullptr;
 
@@ -34,7 +38,7 @@ CtResult createDevice(CtBackend backend, IDevice** out) {
 #endif
 #if defined(CETUS_HAS_OPENGL) && CETUS_HAS_OPENGL
     case CT_BACKEND_OPENGL:
-        return createGLDevice(out);
+        return createGLDevice(out, config);
 #endif
     default:
         setLastError("requested RHI backend is not available in this build");

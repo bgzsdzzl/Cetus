@@ -6,6 +6,12 @@ namespace Cetus;
 public enum Backend : uint { Auto = 0, Vulkan = 1, D3D12 = 2, Metal = 3, OpenGL = 4 }
 public enum ShaderFormat : uint { Spv = 0, Dxil = 1 }
 public enum PostProcessEffect : uint { Grayscale = 0, Invert = 1, Sepia = 2, Tonemap = 3 }
+public static class OpenGLVersion
+{
+    public const uint Auto = 0;
+    public const uint V33 = 33;
+    public const uint V46 = 46;
+}
 
 [System.Flags]
 public enum WindowFlags : uint { Default = 0, Frameless = 1, Fullscreen = 2 }
@@ -53,6 +59,9 @@ public static class Native
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int ct_backend_available(Backend backend);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_instance_create(Backend backend, out IntPtr instance);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_instance_create_with_opengl_version(Backend backend, uint version, out IntPtr instance);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_opengl_version(IntPtr instance);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern uint ct_device_opengl_version(IntPtr device);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void ct_instance_destroy(IntPtr instance);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern Backend ct_instance_backend(IntPtr instance);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)] public static extern IntPtr ct_instance_backend_name(IntPtr instance);

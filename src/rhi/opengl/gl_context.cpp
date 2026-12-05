@@ -37,7 +37,7 @@ struct GLContext::Impl {
     PFNWGLDELETECONTEXT deleteContext = nullptr;
 };
 
-GLContext* GLContext::create(IWindowRHI* window) {
+GLContext* GLContext::create(IWindowRHI* window, uint32_t requestedVersion) {
     if (!window || !window->nativeHandle()) return nullptr;
     auto* self = new GLContext();
     self->impl_ = new Impl();
@@ -72,17 +72,29 @@ GLContext* GLContext::create(IWindowRHI* window) {
     if (!proc) proc = wglGetProcAddress;
     auto createAttribs = reinterpret_cast<PFNWGCCREATECONTEXTATTRIBS>(proc("wglCreateContextAttribsARB"));
     HGLRC context = nullptr;
+    int major = 0;
+    int minor = 0;
     if (createAttribs) {
-        const int attribs[] = {
-            WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
-            WGL_CONTEXT_MINOR_VERSION_ARB, 3,
-            WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
-            WGL_CONTEXT_FLAGS_ARB, 0,
-            0, 0,
+        auto attempt = [&](int ma, int mi) -> HGLRC {
+            const int attribs[] = {
+                WGL_CONTEXT_MAJOR_VERSION_ARB, ma,
+                WGL_CONTEXT_MINOR_VERSION_ARB, mi,
+                WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+                WGL_CONTEXT_FLAGS_ARB, 0,
+                0, 0,
+            };
+            HGLRC created = createAttribs(hdc, nullptr, attribs);
+            if (created) { major = ma; minor = mi; }
+            return created;
         };
-        context = createAttribs(hdc, nullptr, attribs);
+        if (requestedVersion == CT_OPENGL_AUTO || requestedVersion == CT_OPENGL_46) context = attempt(4, 6);
+        if (!context) context = attempt(3, 3);
     }
-    if (!context) context = wglCreateContext(hdc);
+    if (!context) {
+        context = wglCreateContext(hdc);
+        major = 2;
+        minor = 1;
+    }
     wglMakeCurrent(nullptr, nullptr);
     if (dummy) wglDeleteContext(dummy);
     if (!context || !wglMakeCurrent(hdc, context)) {
@@ -111,6 +123,8 @@ GLContext* GLContext::create(IWindowRHI* window) {
     self->impl_->context = context;
     self->impl_->makeCurrent = wglMakeCurrent;
     self->impl_->deleteContext = wglDeleteContext;
+    self->major_ = major;
+    self->minor_ = minor;
     self->valid_ = true;
     return self;
 }
@@ -132,7 +146,7 @@ GLContext::~GLContext() {
 #elif defined(__APPLE__)
 
 struct GLContext::Impl {};
-GLContext* GLContext::create(IWindowRHI*) {
+GLContext* GLContext::create(IWindowRHI*, uint32_t) {
     setLastError("OpenGL backend is not available on macOS");
     return nullptr;
 }
@@ -161,7 +175,7 @@ struct GLContext::Impl {
     GLXContext glxContext = nullptr;
 };
 
-GLContext* GLContext::create(IWindowRHI* window) {
+GLContext* GLContext::create(IWindowRHI* window, uint32_t requestedVersion) {
     if (!window || !window->nativeHandle()) return nullptr;
     auto* header = static_cast<NativeHandleHeader*>(window->nativeHandle());
     void* nativeDisplay = nullptr;
@@ -212,13 +226,25 @@ GLContext* GLContext::create(IWindowRHI* window) {
         auto createAttribs = reinterpret_cast<CreateAttribsFn>(glXGetProcAddress(
             reinterpret_cast<const GLubyte*>("glXCreateContextAttribsARB")));
         GLXContext context = nullptr;
+        int major = 0;
+        int minor = 0;
         if (createAttribs) {
-            const int contextAttribs[] = {
-                0x2091, 3, 0x2092, 3, 0x9126, 0x00000001, None,
+            auto attempt = [&](int ma, int mi) -> GLXContext {
+                const int contextAttribs[] = {
+                    0x2091, ma, 0x2092, mi, 0x9126, 0x00000001, None,
+                };
+                GLXContext created = createAttribs(dpy, configs[0], nullptr, True, contextAttribs);
+                if (created) { major = ma; minor = mi; }
+                return created;
             };
-            context = createAttribs(dpy, configs[0], nullptr, True, contextAttribs);
+            if (requestedVersion == CT_OPENGL_AUTO || requestedVersion == CT_OPENGL_46) context = attempt(4, 6);
+            if (!context) context = attempt(3, 3);
         }
-        if (!context) context = glXCreateContext(dpy, visual, nullptr, True);
+        if (!context) {
+            context = glXCreateContext(dpy, visual, nullptr, True);
+            major = 2;
+            minor = 1;
+        }
         XFree(configs);
         XFree(visual);
         if (!context || !glXMakeCurrent(dpy, windowId, context)) {
@@ -237,6 +263,8 @@ GLContext* GLContext::create(IWindowRHI* window) {
         self->impl_->xDisplay = dpy;
         self->impl_->xWindow = windowId;
         self->impl_->glxContext = context;
+        self->major_ = major;
+        self->minor_ = minor;
         self->valid_ = true;
         return self;
     }
@@ -267,13 +295,22 @@ GLContext* GLContext::create(IWindowRHI* window) {
         eglTerminate(display);
         delete self; return nullptr;
     }
-    const EGLint contextAttribs[] = {
-        EGL_CONTEXT_MAJOR_VERSION_KHR, 3,
-        EGL_CONTEXT_MINOR_VERSION_KHR, 3,
-        EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR,
-        EGL_NONE,
+    int major = 0;
+    int minor = 0;
+    auto createWithVersion = [&](EGLDisplay d, EGLConfig c, int ma, int mi) -> EGLContext {
+        const EGLint attrs[] = {
+            EGL_CONTEXT_MAJOR_VERSION_KHR, ma,
+            EGL_CONTEXT_MINOR_VERSION_KHR, mi,
+            EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR,
+            EGL_NONE,
+        };
+        EGLContext created = eglCreateContext(d, c, EGL_NO_CONTEXT, attrs);
+        if (created != EGL_NO_CONTEXT) { major = ma; minor = mi; }
+        return created;
     };
-    EGLContext context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttribs);
+    EGLContext context = EGL_NO_CONTEXT;
+    if (requestedVersion == CT_OPENGL_AUTO || requestedVersion == CT_OPENGL_46) context = createWithVersion(display, config, 4, 6);
+    if (context == EGL_NO_CONTEXT) context = createWithVersion(display, config, 3, 3);
     bool needFallback = context == EGL_NO_CONTEXT;
     EGLNativeWindowType windowHandle{};
     EGLSurface surface = EGL_NO_SURFACE;
@@ -315,7 +352,9 @@ GLContext* GLContext::create(IWindowRHI* window) {
             eglTerminate(display);
             delete self; return nullptr;
         }
-        context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttribs);
+        context = EGL_NO_CONTEXT;
+        if (requestedVersion == CT_OPENGL_AUTO || requestedVersion == CT_OPENGL_46) context = createWithVersion(display, config, 4, 6);
+        if (context == EGL_NO_CONTEXT) context = createWithVersion(display, config, 3, 3);
         const EGLint pbufferAttribs[] = { EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE };
         surface = eglCreatePbufferSurface(display, config, pbufferAttribs);
         if (context == EGL_NO_CONTEXT || surface == EGL_NO_SURFACE ||
@@ -344,6 +383,8 @@ GLContext* GLContext::create(IWindowRHI* window) {
     self->impl_->config = config;
     self->impl_->context = context;
     self->impl_->surface = surface;
+    self->major_ = major;
+    self->minor_ = minor;
     self->valid_ = true;
     return self;
 }

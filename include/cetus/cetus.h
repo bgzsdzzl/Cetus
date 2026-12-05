@@ -84,6 +84,11 @@ typedef struct CtWindowDesc {
     const char* title;
 } CtWindowDesc;
 
+/* OpenGL context versions. AUTO prefers 4.6 and falls back to 3.3. */
+#define CT_OPENGL_AUTO 0u
+#define CT_OPENGL_33  33u
+#define CT_OPENGL_46  46u
+
 /* Window creation flags for ct_window_create_with_flags. */
 #define CT_WINDOW_DEFAULT   0u
 #define CT_WINDOW_FRAMELESS 1u
@@ -111,6 +116,9 @@ CT_API void ct_set_log_callback(CtLogCallback callback, void* user);
 
 /* ---- instance ---- */
 CT_API CtResult ct_instance_create(CtBackend backend, CtInstance* out_instance);
+CT_API CtResult ct_instance_create_with_opengl_version(CtBackend backend, uint32_t version, CtInstance* out_instance);
+CT_API uint32_t ct_opengl_version(CtInstance instance);
+CT_API uint32_t ct_device_opengl_version(CtDevice device);
 CT_API void     ct_instance_destroy(CtInstance instance);
 CT_API CtBackend ct_instance_backend(CtInstance instance);
 CT_API const char* ct_instance_backend_name(CtInstance instance);

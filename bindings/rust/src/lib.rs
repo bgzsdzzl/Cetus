@@ -144,6 +144,9 @@ pub struct CtWindowDesc {
     pub title: *const c_char,
 }
 
+pub const CT_OPENGL_AUTO: u32 = 0;
+pub const CT_OPENGL_33: u32 = 33;
+pub const CT_OPENGL_46: u32 = 46;
 pub const CT_WINDOW_DEFAULT: u32 = 0;
 pub const CT_WINDOW_FRAMELESS: u32 = 1;
 pub const CT_WINDOW_FULLSCREEN: u32 = 2;
@@ -170,6 +173,9 @@ extern "C" {
     pub fn ct_backend_available(backend: Backend) -> c_int;
 
     pub fn ct_instance_create(backend: Backend, out: *mut CtInstance) -> CtResult;
+    pub fn ct_instance_create_with_opengl_version(backend: Backend, version: u32, out: *mut CtInstance) -> CtResult;
+    pub fn ct_opengl_version(instance: CtInstance) -> u32;
+    pub fn ct_device_opengl_version(device: CtDevice) -> u32;
     pub fn ct_instance_destroy(instance: CtInstance);
     pub fn ct_instance_backend(instance: CtInstance) -> Backend;
     pub fn ct_instance_backend_name(instance: CtInstance) -> *const c_char;
