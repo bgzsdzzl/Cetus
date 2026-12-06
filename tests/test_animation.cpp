@@ -1,3 +1,4 @@
+#undef NDEBUG // keep assertions active even in Release; assertions perform calls
 #include <cetus/animation.h>
 #include <cassert>
 #include <cmath>

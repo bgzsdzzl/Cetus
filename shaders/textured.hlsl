@@ -33,7 +33,11 @@ float4 fs_main(VSOut input) : SV_Target
     // UV (0,0) marks untextured rectangles: use vertex color directly.
     if (input.uv.x < 0.0001 && input.uv.y < 0.0001) return input.color;
     float dist = atlas.Sample(atlasSampler, input.uv).a;
-    float w = max(fwidth(dist) * 0.5f, 0.002f);
+#ifndef CETUS_SDF_SMOOTHING
+#define CETUS_SDF_SMOOTHING 0.5f
+#endif
+    // sharper SDF edges: narrower AA band, lower floor
+    float w = max(fwidth(dist) * CETUS_SDF_SMOOTHING, 0.001f);
     float coverage = smoothstep(0.5f - w, 0.5f + w, dist);
     return float4(input.color.rgb, input.color.a * coverage);
 }

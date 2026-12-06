@@ -62,6 +62,13 @@ struct Widget {
     uint32_t selectionAnchor = 0;
     bool readOnly = false;
     bool password = false;
+    /* hot zones: hit area relative to bounds; default full bounds */
+    bool hasHitArea = false;
+    float hitX = 0.0f, hitY = 0.0f, hitW = 0.0f, hitH = 0.0f;
+    float hitInflate = 0.0f;
+    /* custom rendering */
+    CtWidgetRenderCallback renderCb = nullptr;
+    void* renderUser = nullptr;
 };
 
 struct Context {

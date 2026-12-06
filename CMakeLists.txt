@@ -45,6 +45,7 @@ set(CETUS_SOURCES
   src/core/framegraph.cpp
   src/core/pipelinecache.cpp
   src/core/animation.cpp
+  src/core/shapes.cpp
   src/api/api.cpp
   src/rhi/rhi_factory.cpp
   src/ui/ui.cpp
@@ -223,6 +224,11 @@ if(CETUS_BUILD_EXAMPLES)
   target_link_libraries(cetus_example_ui PRIVATE cetus::cetus)
   target_include_directories(cetus_example_ui PRIVATE ${CMAKE_BINARY_DIR}/generated)
   add_dependencies(cetus_example_ui cetus_shader_target)
+
+  add_executable(cetus_example_animation examples/cpp/animation_demo.cpp)
+  target_link_libraries(cetus_example_animation PRIVATE cetus::cetus)
+  target_include_directories(cetus_example_animation PRIVATE ${CMAKE_BINARY_DIR}/generated)
+  add_dependencies(cetus_example_animation cetus_shader_target)
 endif()
 
 # ---- tests ----
@@ -247,6 +253,18 @@ if(CETUS_BUILD_TESTS)
   add_executable(cetus_test_animation tests/test_animation.cpp)
   target_link_libraries(cetus_test_animation PRIVATE cetus::cetus)
   add_test(NAME cetus_animation COMMAND cetus_test_animation)
+
+  add_executable(cetus_test_ui_features tests/test_ui_features.cpp)
+  target_link_libraries(cetus_test_ui_features PRIVATE cetus::cetus)
+  target_include_directories(cetus_test_ui_features PRIVATE ${CMAKE_BINARY_DIR}/generated)
+  add_dependencies(cetus_test_ui_features cetus_shader_target)
+  add_test(NAME cetus_ui_features COMMAND cetus_test_ui_features)
+
+  add_executable(cetus_test_shapes tests/test_shapes.cpp)
+  target_link_libraries(cetus_test_shapes PRIVATE cetus::cetus)
+  target_include_directories(cetus_test_shapes PRIVATE ${CMAKE_BINARY_DIR}/generated)
+  add_dependencies(cetus_test_shapes cetus_shader_target)
+  add_test(NAME cetus_shapes COMMAND cetus_test_shapes)
 
   add_executable(cetus_test_model tests/test_model.cpp)
   target_link_libraries(cetus_test_model PRIVATE cetus::cetus)

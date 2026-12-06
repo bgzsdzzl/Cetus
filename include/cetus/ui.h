@@ -73,6 +73,26 @@ typedef struct CtEvent {
 
 typedef void (*CtWidgetEventHandler)(CtWidget widget, const CtEvent* event, void* user);
 
+/* ---- custom rendering ---- */
+typedef struct CtVertexSink CtVertexSink; /* append CtVertex into the current draw batch */
+CT_API void ct_vertex_sink_add(CtVertexSink* sink, CtVertex vertex);
+
+typedef struct CtWidgetRenderInfo {
+    float x, y, w, h;          /* widget bounds */
+    float r, g, b, a;          /* effective background color (style/hover/pressed applied) */
+    int   hovered;
+    int   pressed;
+    int   focused;
+    CtWidgetType type;
+    const char*  text;
+} CtWidgetRenderInfo;
+
+/* Return nonzero if you fully handled rendering for this widget (Cetus then
+ * suppresses its default rendering for it). You may add custom geometry via
+ * `sink`. Default rendering still emits nothing extra when handled. */
+typedef int (*CtWidgetRenderCallback)(CtWidget widget, const CtWidgetRenderInfo* info,
+                                      CtVertexSink* sink, void* user);
+
 /* context */
 CT_API CtUiContext ct_ui_create(CtWindow window, CtDevice device);
 CT_API void        ct_ui_destroy(CtUiContext context);
@@ -147,6 +167,18 @@ CT_API int   ct_combo_expanded(CtWidget widget);
 
 /* convenience: signal/slot connection on a widget */
 CT_API int   ct_widget_connect(CtWidget widget, CtSignal signal, CtSlot slot, void* user);
+
+/* custom rendering: `cb` called before default rendering; return nonzero to suppress default */
+CT_API void  ct_widget_set_render(CtWidget widget, CtWidgetRenderCallback cb, void* user);
+
+/* ---- hot zones (hit area decoupled from visual bounds) ----
+ * `x,y,w,h` are relative to the widget's bounds. Default = full bounds. */
+CT_API void  ct_widget_set_hit_area(CtWidget widget, float x, float y, float w, float h);
+CT_API void  ct_widget_clear_hit_area(CtWidget widget);
+CT_API void  ct_widget_set_hit_area_inflate(CtWidget widget, float amount); /* grow/shrink hot zone, px */
+CT_API void  ct_widget_hit_area(CtWidget widget, float* x, float* y, float* w, float* h); /* effective, relative */
+CT_API int   ct_widget_contains(CtWidget widget, float px, float py); /* point inside hot zone */
+CT_API CtWidget ct_widget_hit_test(CtWidget root, float px, float py); /* deepest topmost hit, or NULL */
 
 /* model/view */
 CT_API void ct_list_view_set_model(CtWidget view, CtModel model);

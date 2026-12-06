@@ -147,21 +147,26 @@ static CtFontImpl::Glyph* glyphFor(CtFontImpl* font, uint32_t codepoint) {
             return glyphFor(font, '?');
         }
         FT_Bitmap* bitmap = &face->glyph->bitmap;
-        const int w = std::min<int>(bitmap->width, kCellSize);
-        const int h = std::min<int>(static_cast<int>(bitmap->rows), kCellSize);
-        std::vector<unsigned char> coverage(static_cast<size_t>(w) * h, 0);
+        // Render into a PADDED buffer so the signed-distance field extends past the
+        // glyph edges (matches the stb_truetype kPadding path). Without margin,
+        // edges — especially the bottom — get truncated and look unsharp.
+        const int gw = std::min<int>(bitmap->width, kCellSize - 2 * kPadding);
+        const int gh = std::min<int>(static_cast<int>(bitmap->rows), kCellSize - 2 * kPadding);
+        const int w = gw + 2 * kPadding;
+        const int h = gh + 2 * kPadding;
+        std::vector<unsigned char> coverage(static_cast<size_t>(w) * h, 0); // 0 = outside glyph
         const int pitch = std::abs(bitmap->pitch);
-        for (int y = 0; y < h; ++y) {
-            std::memcpy(coverage.data() + static_cast<size_t>(y) * w,
+        for (int y = 0; y < gh; ++y) {
+            std::memcpy(coverage.data() + static_cast<size_t>(y + kPadding) * w + kPadding,
                         bitmap->buffer + static_cast<size_t>(y) * pitch,
-                        static_cast<size_t>(w));
+                        static_cast<size_t>(gw));
         }
         sdf.resize(static_cast<size_t>(w) * h);
         makeSDF(coverage.data(), w, h, sdf.data(), w, h);
         width = static_cast<float>(w);
         height = static_cast<float>(h);
-        xoff = static_cast<float>(face->glyph->bitmap_left);
-        yoff = -static_cast<float>(face->glyph->bitmap_top);
+        xoff = static_cast<float>(face->glyph->bitmap_left) - static_cast<float>(kPadding);
+        yoff = -static_cast<float>(face->glyph->bitmap_top) - static_cast<float>(kPadding);
         advance = static_cast<float>(face->glyph->metrics.horiAdvance) / 64.0f;
     } else if (font->info) {
         auto* info = static_cast<stbtt_fontinfo*>(font->info);

@@ -69,8 +69,32 @@ Third-party components
 ----------------------
   volk                 - Vulkan function loader - MIT License
   SPIRV-Cross          - SPIR-V to MSL translation - Apache License 2.0
-  stb_truetype         - font rasterization - public domain / MIT
+  stb_truetype         - font rasterization fallback - public domain / MIT
   xdg-shell protocol   - generated Wayland protocol bindings - MIT License
+  FreeType 2.13.3      - font engine (bundled under third_party/freetype, linked in
+                         and statically combined) - dual-licensed FreeType License
+                         (FTL, `third_party/freetype/FTL.TXT`) OR GPLv2
+                         (`third_party/freetype/GPLv2.TXT`); Cetus uses and ships
+                         it under the **FreeType License (FTL)**, which is
+                         compatible with GPLv3/LGPLv3. FreeType `LICENSE.TXT`
+                         notes additional bundled parts (zlib, old-MIT/HarfBuzz,
+                         BDF/PCF X-style, public-domain MD5) compatible with both.
+                         FreeType license texts are preserved unaltered in
+                         third_party/freetype/ and, in distributions, under
+                         share/licenses/cetus/freetype/.
+
+FreeType attribution (FreeType License, "credits" clause)
+---------------------------------------------------------
+This software is based in part on the work of the FreeType Team.
+
+  Portions of this software are copyright © 1996-2002, 2006
+  David Turner, Robert Wilhelm, and Werner Lemberg. All rights reserved.
+  Portions of this software are copyright © The FreeType Project
+  (www.freetype.org). All rights reserved.
+
+The name "FreeType" may not be used for commercial advertising or promotional
+purposes without specific prior written permission; this notice is attribution,
+not an endorsement.
 
 The compiled shader blobs distributed under share/cetus/shaders are generated
 from the HLSL sources in this repository and carry the same license as Cetus.

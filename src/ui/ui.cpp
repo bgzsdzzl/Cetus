@@ -141,13 +141,30 @@ void arrange(Widget& widget, float x, float y, float width, float height) {
     }
 }
 
+// effective hot zone in absolute coords
+void hitRect(const Widget& widget, float& x, float& y, float& w, float& h) {
+    if (widget.hasHitArea) {
+        x = widget.x + widget.hitX;
+        y = widget.y + widget.hitY;
+        w = widget.hitW;
+        h = widget.hitH;
+    } else {
+        x = widget.x; y = widget.y; w = widget.w; h = widget.h;
+    }
+    const float inflate = widget.hitInflate;
+    x -= inflate; y -= inflate; w += 2.0f * inflate; h += 2.0f * inflate;
+    if (w < 0.0f) w = 0.0f;
+    if (h < 0.0f) h = 0.0f;
+}
+
 Widget* hitTest(Widget& widget, float px, float py) {
     if (!widget.visible) return nullptr;
     for (auto it = widget.children.rbegin(); it != widget.children.rend(); ++it) {
         if (auto* hit = hitTest(**it, px, py)) return hit;
     }
-    if (px >= widget.x && px <= widget.x + widget.w &&
-        py >= widget.y && py <= widget.y + widget.h) {
+    float hx, hy, hw, hh;
+    hitRect(widget, hx, hy, hw, hh);
+    if (px >= hx && px <= hx + hw && py >= hy && py <= hy + hh) {
         return &widget;
     }
     return nullptr;
@@ -202,6 +219,22 @@ void renderTree(const Widget& widget, std::vector<CtVertex>& out,
         r *= 0.72f;
         g *= 0.72f;
         b *= 0.72f;
+    }
+
+    // ---- custom rendering (decoupled from hit area) ----
+    if (widget.renderCb) {
+        CtWidgetRenderInfo info{};
+        info.x = widget.x; info.y = widget.y; info.w = widget.w; info.h = widget.h;
+        info.r = r; info.g = g; info.b = b; info.a = a;
+        info.hovered = widget.hovered ? 1 : 0;
+        info.pressed = widget.pressed ? 1 : 0;
+        info.focused = widget.focused ? 1 : 0;
+        info.type = widget.type;
+        info.text = widget.text.c_str();
+        if (widget.renderCb(widget.object, &info,
+                            reinterpret_cast<CtVertexSink*>(&out), widget.renderUser) != 0) {
+            return; // fully handled; suppress default rendering for this widget
+        }
     }
 
     if (a > 0.0f) {
@@ -1325,6 +1358,67 @@ void ct_list_view_set_current_row(CtWidget view, int row) {
 int ct_combo_expanded(CtWidget widget) {
     auto* w = widgetPtr(widget);
     return w && w->expanded ? 1 : 0;
+}
+
+void ct_vertex_sink_add(CtVertexSink* sink, CtVertex vertex) {
+    if (!sink) return;
+    reinterpret_cast<std::vector<CtVertex>*>(sink)->push_back(vertex);
+}
+
+void ct_widget_set_render(CtWidget widget, CtWidgetRenderCallback cb, void* user) {
+    auto* w = widgetPtr(widget);
+    if (!w) return;
+    w->renderCb = cb;
+    w->renderUser = user;
+}
+
+void ct_widget_set_hit_area(CtWidget widget, float x, float y, float w, float h) {
+    auto* wid = widgetPtr(widget);
+    if (!wid) return;
+    wid->hasHitArea = true;
+    wid->hitX = x; wid->hitY = y; wid->hitW = w; wid->hitH = h;
+}
+
+void ct_widget_clear_hit_area(CtWidget widget) {
+    auto* w = widgetPtr(widget);
+    if (!w) return;
+    w->hasHitArea = false;
+    w->hitX = w->hitY = w->hitW = w->hitH = 0.0f;
+}
+
+void ct_widget_set_hit_area_inflate(CtWidget widget, float amount) {
+    auto* w = widgetPtr(widget);
+    if (w) w->hitInflate = amount;
+}
+
+void ct_widget_hit_area(CtWidget widget, float* x, float* y, float* w, float* h) {
+    auto* wid = widgetPtr(widget);
+    float hx = 0.0f, hy = 0.0f, hw = 0.0f, hh = 0.0f;
+    if (wid) {
+        // effective relative area + inflate
+        if (wid->hasHitArea) { hx = wid->hitX; hy = wid->hitY; hw = wid->hitW; hh = wid->hitH; }
+        else { hw = wid->w; hh = wid->h; }
+        hx -= wid->hitInflate; hy -= wid->hitInflate;
+        hw += 2.0f * wid->hitInflate; hh += 2.0f * wid->hitInflate;
+        if (hw < 0.0f) hw = 0.0f;
+        if (hh < 0.0f) hh = 0.0f;
+    }
+    if (x) *x = hx; if (y) *y = hy; if (w) *w = hw; if (h) *h = hh;
+}
+
+int ct_widget_contains(CtWidget widget, float px, float py) {
+    auto* w = widgetPtr(widget);
+    if (!w) return 0;
+    float hx, hy, hw, hh;
+    hitRect(*w, hx, hy, hw, hh);
+    return (px >= hx && px <= hx + hw && py >= hy && py <= hy + hh) ? 1 : 0;
+}
+
+CtWidget ct_widget_hit_test(CtWidget root, float px, float py) {
+    auto* w = widgetPtr(root);
+    if (!w) return nullptr;
+    cetus::ui::Widget* hit = cetus::ui::hitTest(*w, px, py);
+    return hit ? hit->object : nullptr;
 }
 
 } // extern "C"
