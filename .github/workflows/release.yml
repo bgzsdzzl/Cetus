@@ -46,9 +46,13 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build --output-on-failure
 
       - name: Install & package
+        shell: bash
         run: |
+          set -euxo pipefail
           cmake --install build
-          cp CLA.md install/share/licenses/cetus/
+          mkdir -p install/share/licenses/cetus
+          cp -v CLA.md install/share/licenses/cetus/
+          ls -la install/share/licenses/cetus || true
           tar -czf "cetus-$CETUS_VERSION-linux-x64.tar.gz" -C install .
 
       - name: Rust crate
@@ -106,7 +110,7 @@ jobs:
         run: |
           cmake --install build --config Release
           dotnet pack bindings/csharp/Cetus.Bindings.csproj -c Release `
-            -p:Version="$env:CETUS_VERSION" -p:PackageVersion="$env:CETUS_VERSION" -o nupkg
+            -p:Version="$env:CETUS_VERSION" -p:PackageVersion="$env:CETUS_VERSION" -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false -o nupkg
           Compress-Archive -Path install/* -DestinationPath "cetus-$env:CETUS_VERSION-windows-x64.zip"
 
       - name: Upload Windows artifacts
