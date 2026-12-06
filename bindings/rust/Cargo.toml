@@ -1,6 +1,6 @@
 [package]
 name = "cetus"
-version = "0.1.1"
+version = "3.0.0"
 edition = "2021"
 description = "Rust bindings for the Cetus cross-platform RHI UI library"
 license = "LGPL-3.0-or-later"

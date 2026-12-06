@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-set(CETUS_VERSION "0.1.1" CACHE STRING "Cetus release version")
+set(CETUS_VERSION "3.0.0" CACHE STRING "Cetus release version")
 project(Cetus VERSION ${CETUS_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -46,6 +46,25 @@ set(CETUS_SOURCES
   src/core/pipelinecache.cpp
   src/core/animation.cpp
   src/core/shapes.cpp
+  src/core/particles.cpp
+  src/core/canvas.cpp
+  src/core/json.cpp
+  src/core/theme.cpp
+  src/core/undo.cpp
+  src/core/markdown.cpp
+  src/core/color.cpp
+  src/core/richtext.cpp
+  src/core/image.cpp
+  src/core/regex.cpp
+  src/core/csv.cpp
+  src/core/semver.cpp
+  src/core/spring.cpp
+  src/core/keybind.cpp
+  src/core/path.cpp
+  src/core/random.cpp
+  src/core/glob.cpp
+  src/core/clock.cpp
+  src/core/stringutil.cpp
   src/api/api.cpp
   src/rhi/rhi_factory.cpp
   src/ui/ui.cpp
@@ -259,6 +278,18 @@ if(CETUS_BUILD_TESTS)
   target_include_directories(cetus_test_ui_features PRIVATE ${CMAKE_BINARY_DIR}/generated)
   add_dependencies(cetus_test_ui_features cetus_shader_target)
   add_test(NAME cetus_ui_features COMMAND cetus_test_ui_features)
+
+  add_executable(cetus_test_particles tests/test_particles.cpp)
+  target_link_libraries(cetus_test_particles PRIVATE cetus::cetus)
+  add_test(NAME cetus_particles COMMAND cetus_test_particles)
+
+  add_executable(cetus_test_canvas tests/test_canvas.cpp)
+  target_link_libraries(cetus_test_canvas PRIVATE cetus::cetus)
+  add_test(NAME cetus_canvas COMMAND cetus_test_canvas)
+
+  add_executable(cetus_test_json tests/test_json.cpp)
+  target_link_libraries(cetus_test_json PRIVATE cetus::cetus)
+  add_test(NAME cetus_json COMMAND cetus_test_json)
 
   add_executable(cetus_test_shapes tests/test_shapes.cpp)
   target_link_libraries(cetus_test_shapes PRIVATE cetus::cetus)

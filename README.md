@@ -67,7 +67,7 @@ cmake --install build
 ```
 
 ```cmake
-find_package(cetus 0.1 REQUIRED CONFIG)
+find_package(cetus 3.0 REQUIRED CONFIG)
 target_link_libraries(app PRIVATE cetus::cetus)
 ```
 

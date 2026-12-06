@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.0
+
+- **Major release.** 4 RHI backends (Vulkan / D3D12 12.1 / Metal + supplementary OpenGL 4.6/3.3); stable C ABI + C++ `ct::`/`cetus::easy` + Rust/C#; version aligned **3.0.0**; `find_package(cetus 3.0)`.
+- **`cetus::easy::run`** high-level app layer; RHI stays a base, not the headline.
+- **`CtAnimation`** (16 easings + `CtSpring`); **`CtShape`**; **`CtCanvas`**; **`CtParticleSystem`**; **`CtImage`**; **custom render `ct_widget_set_render`+`CtVertexSink`**; **hot zones**.
+- **Font sharpness + bottom-truncation fix**: padded FreeType SDF; `CETUS_SDF_SMOOTHING`.
+- **Industrial hardening**: noexcept/try-catch across new C ABI; `CETUS_WERROR`; no padding; `CETUS_VERSION` 3.0.0.
+- **`cetus.dll` ~1.10 MiB by real features**; **19/19 tests**.
+- **New real modules**: CtJson/CtCsv/CtMarkdown/CtRichText/CtStringUtil/CtPath/CtGlob/CtRegex/CtSemver; CtColor/CtTheme; CtUndo/CtKeybind/CtClock/CtRandom.
+- **Licensing**: LGPL-3.0-or-later + Cetus Static Linking Exception + **FreeType 2.13.3 FTL** + third-party NOTICE.
+- Release via **push `v3.0.0` tag** (no Releases API). `CT_BACKEND_AUTO` actual order D3D12→Metal→Vulkan (OpenGL supplementary).
+
 ## 0.2.0
 
 - OpenGL supplementary RHI backend (`CT_BACKEND_OPENGL`): WGL / GLX / EGL, **OpenGL 4.6 and 3.3**, `CT_OPENGL_AUTO/33/46`, actual-version query, 3.3-compatible GLSL; no changes to `CT_BACKEND_AUTO` priority
