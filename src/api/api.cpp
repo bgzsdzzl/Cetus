@@ -536,6 +536,8 @@ CtResult ct_draw_vertices(CtSwapchain swapchain, CtPipeline pipeline,
                           const CtVertex* vertices, uint32_t vertex_count) {
     if (invalid(!swapchain || !swapchain->swapchain || !pipeline || !pipeline->pipeline || !vertices))
         return CT_ERR_INVALID_ARGUMENT;
+    // ensure a pipeline is bound (Vulkan requires vkCmdBindPipeline before vkCmdDraw)
+    swapchain->swapchain->bindPipeline(pipeline->pipeline);
     return swapchain->swapchain->drawVertices(vertices, sizeof(CtVertex) * vertex_count, vertex_count);
 }
 

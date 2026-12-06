@@ -80,7 +80,7 @@ int main() {
     CtRenderTarget target = nullptr;
     assert(ct_render_target_create(device, swapchain, 64, 64, &target) == CT_OK);
     CtPipeline pipeline = nullptr;
-    assert(ct_pipeline_create_for_target(device, target, shader, 0, 0, &pipeline) == CT_OK);
+    assert(ct_pipeline_create(device, swapchain, shader, &pipeline) == CT_OK); // render-target pipeline on Vulkan
 
     assert(ct_begin_frame(swapchain) == CT_OK);
     assert(ct_render_target_begin(target, 0.f, 0.f, 0.f, 1.f) == CT_OK);
